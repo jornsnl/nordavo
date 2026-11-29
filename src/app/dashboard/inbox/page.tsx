@@ -10,8 +10,7 @@ import { Card, CardBody } from "@/components/ui/card";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import { getCurrentUser } from "@/lib/auth";
 import { loadInbox } from "@/lib/sales/inbox";
-import { bucketOption, salesBuckets } from "@/lib/sales/triage";
-import type { SalesBucket } from "@/lib/sales/flow-database";
+import { inboxTabOption, inboxTabs, type InboxTab } from "@/lib/sales/triage";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -24,7 +23,7 @@ export default function Page({ searchParams }: PageProps<"/dashboard/inbox">) {
       <PageHeader
         eyebrow="Sales"
         title="Incoming"
-        description="New leads land here per list they came in with. Send each lead, or a selection, to one destination: find a number, call, a mail or LinkedIn campaign, park or no go. Every lead is always in exactly one bucket or flow."
+        description="New leads land here per list they came in with. Incoming holds the ICP GO leads without a destination; leads without a verdict wait under To judge, and a NO GO moves to No go by itself. Send each lead, or a selection, to one destination: find a number, call, a mail or LinkedIn campaign, park or no go. Every lead is always in exactly one bucket or flow."
       />
       <Suspense fallback={<ListSkeleton rows={8} />}>
         <InboxPage searchParams={searchParams} />
@@ -33,13 +32,13 @@ export default function Page({ searchParams }: PageProps<"/dashboard/inbox">) {
   );
 }
 
-function isBucket(value: unknown): value is SalesBucket {
-  return typeof value === "string" && salesBuckets.some((b) => b.value === value);
+function isTab(value: unknown): value is InboxTab {
+  return typeof value === "string" && inboxTabs.some((b) => b.value === value);
 }
 
 async function InboxPage({ searchParams }: { searchParams: PageProps<"/dashboard/inbox">["searchParams"] }) {
   const params = await searchParams;
-  const bucket: SalesBucket = isBucket(params.bucket) ? params.bucket : "incoming";
+  const bucket: InboxTab = isTab(params.bucket) ? params.bucket : "incoming";
   const list = typeof params.list === "string" ? params.list : null;
   const db = await createClient();
   const user = await getCurrentUser();
@@ -58,8 +57,13 @@ async function InboxPage({ searchParams }: { searchParams: PageProps<"/dashboard
   }
   const callers =
     user.role === "admin" ? ((await db.from("callers").select("id, name").eq("status", "active").order("name")).data ?? []) : undefined;
-  const rows = inbox.rows.filter((r) => r.bucket === bucket && (!list || r.sourceList === list));
-  const current = bucketOption(bucket);
+  const rows = inbox.rows.filter((r) => r.tab === bucket && (!list || r.sourceList === list));
+  const current = inboxTabOption(bucket);
+  const perList = bucket === "incoming" || bucket === "to_judge";
+  const tabHref = (extra?: string) => {
+    const query = [bucket === "incoming" ? null : `bucket=${bucket}`, extra].filter(Boolean).join("&");
+    return query ? `/dashboard/inbox?${query}` : "/dashboard/inbox";
+  };
 
   return (
     <div className="space-y-6">
@@ -69,7 +73,7 @@ async function InboxPage({ searchParams }: { searchParams: PageProps<"/dashboard
         </h2>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {inbox.buckets.map((b) => {
-            const option = bucketOption(b.bucket);
+            const option = inboxTabOption(b.bucket);
             const active = b.bucket === bucket;
             return (
               <li key={b.bucket}>
@@ -98,27 +102,30 @@ async function InboxPage({ searchParams }: { searchParams: PageProps<"/dashboard
         </ul>
       </section>
 
-      {bucket === "incoming" && (
+      {perList && (
         <Card>
           <CardBody className="space-y-2 py-4">
             <h2 className="font-display text-base font-semibold text-brand-900">Per list</h2>
-            <p className="text-sm text-muted">How many leads each list brought in, and how many of them still have no destination.</p>
+            <p className="text-sm text-muted">
+              How many leads each list brought in, how many are ICP GO, NO GO or still to judge, and how many GO leads still have no destination.
+            </p>
             <ul className="flex flex-wrap gap-2">
               <li>
-                <Link href="/dashboard/inbox" className={`inline-flex min-h-9 items-center rounded-full border px-3 text-sm ${!list ? "border-brand-500 bg-brand-50 font-medium" : "border-border"}`}>
+                <Link href={tabHref()} className={`inline-flex min-h-9 items-center rounded-full border px-3 text-sm ${!list ? "border-brand-500 bg-brand-50 font-medium" : "border-border"}`}>
                   All lists
                 </Link>
               </li>
               {inbox.sourceLists.map((s) => (
                 <li key={s.name}>
                   <Link
-                    href={`/dashboard/inbox?list=${encodeURIComponent(s.name)}`}
+                    href={tabHref(`list=${encodeURIComponent(s.name)}`)}
                     className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-sm ${list === s.name ? "border-brand-500 bg-brand-50 font-medium" : "border-border"}`}
                   >
                     {s.name}
-                    <Badge tone={s.incoming > 0 ? "warning" : "success"}>
-                      {s.incoming} of {s.total} without destination
-                    </Badge>
+                    <span className="text-xs text-muted tabular-nums">
+                      {s.total} total · {s.go} GO · {s.noGo} NO GO · {s.toJudge} to judge
+                    </span>
+                    <Badge tone={s.incoming > 0 ? "warning" : "success"}>{s.incoming} GO without destination</Badge>
                   </Link>
                 </li>
               ))}
@@ -138,7 +145,7 @@ async function InboxPage({ searchParams }: { searchParams: PageProps<"/dashboard
           <InboxList
             rows={rows.slice(0, 1000)}
             truncated={rows.length > 1000}
-            groupBy={bucket === "incoming" ? "list" : "worker"}
+            groupBy={perList ? "list" : "worker"}
             callers={callers}
           />
         )}

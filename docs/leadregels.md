@@ -18,6 +18,7 @@ De regels staan in het Google Doc *01 Leadregels*. Dit document zegt per onderde
 - Een NO_GO heeft altijd een reden (`companies_no_go_needs_reason`). De reden staat in de leadlijst als kolom *No go reason* en als tooltip op de ICP cel, en op de leadpagina in de kaart *ICP and score*.
 - Gesprekspunten (`talking_points`) en rode vlaggen (`red_flags`) zijn twee lijsten met hele zinnen. Oude red flags (losse stukjes van voor 20 november) worden bij het tonen weer tot zinnen geplakt; bezwaren en vragen daaruit staan bij de gesprekspunten tot iemand de kaart opslaat.
 - De tab *ICP to judge* op Leads is de wachtrij van bedrijven zonder oordeel: GO met segment, of No go met reden.
+- Een NO_GO zet het bedrijf ook vanzelf in de bucket No go, en terug naar GO weer in Incoming (sinds 29 november 2026, zie [sales.md](./sales.md#binnengekomen-en-triage)). Op Incoming staan bedrijven zonder oordeel onder *To judge*.
 
 ## 2. Segment
 

@@ -191,7 +191,7 @@ Pagina: **Sales, Incoming** (`/dashboard/inbox`). Elke lead staat altijd in prec
 
 | Bucket | Betekenis | Wie werkt eraan |
 | --- | --- | --- |
-| Incoming | Nieuw, nog geen bestemming | De eigenaar |
+| Incoming | Nieuw, nog geen bestemming. Op de pagina Incoming alleen ICP GO; zonder oordeel staat een lead onder *To judge* | De eigenaar |
 | Find number | Naar Max voor een nummer (leadstatus Enrich) | Max |
 | Call | Op een bellijst (`bucket_view_id`) of bij een externe beller (`bucket_caller_id`) | De lijst of de beller |
 | Mail campaign | In een mailcampagne in Instantly (`bucket_campaign_id`) | De campagne |
@@ -202,7 +202,11 @@ Pagina: **Sales, Incoming** (`/dashboard/inbox`). Elke lead staat altijd in prec
 | No go | Met een reden (`bucket_reason`), leadstatus No go | |
 | Free | Benaderd zonder resultaat, klaar voor een nieuwe bestemming | |
 
-- **Per lijst.** Een nieuwe lead krijgt de lijst waarmee hij binnenkwam (`source_list`): de partner ("Partner X"), anders de bron en de week ("Apify week 46"). Incoming is per lijst gegroepeerd en toont per lijst hoeveel leads nog geen bestemming hebben.
+- **Per lijst.** Een nieuwe lead krijgt de lijst waarmee hij binnenkwam (`source_list`): de partner ("Partner X"), anders de bron en de ISO week van de dag waarop hij binnenkwam ("Apify week 48" voor een run op 23 november 2026). Incoming en To judge zijn per lijst gegroepeerd en tonen per lijst het totaal, hoeveel GO, NO GO en nog te beoordelen, en hoeveel GO leads nog geen bestemming hebben.
+- **Alleen GO in Incoming** (sinds 29 november 2026, `20261129000000_no_go_bucket.sql`). Incoming toont de GO leads zonder bestemming. Een lead zonder ICP oordeel staat in de tab *To judge* (in de database gewoon bucket incoming) tot iemand GO of NO GO geeft. NO GO en Do not contact staan nooit in Incoming.
+- **NO GO gaat vanzelf naar No go.** Een NO_GO oordeel (via `set_icp_verdict`, `update_companies`, de leadpagina of een nieuw bedrijf met oordeel) zet de leadstatus op No go en de bucket op No go met reden "ICP NO GO: <reden>". Dat doet een trigger in de database (`companies_icp_bucket`) via `sales_set_bucket`, dus elke verplaatsing staat in Activities. Een oude flow stopt zoals bij triage: een beller geeft de contacten terug, een wachtende campagne stopt. Uitzonderingen: own contact, een bedrijf in de pipeline en Do not contact; die houden hun bucket (en Do not contact zijn status).
+- **Van NO GO naar GO** (of het oordeel leeg gemaakt): de lead gaat van No go terug naar Incoming, behalve als hij om een andere reden No go is (Nee / geen interesse of Nu niet van het belscherm).
+- **Opruimen.** De NO GO leads van voor deze regel (de run van 23 november) zet `scripts/sql/2026-11-29-no-go-cleanup.sql` eenmalig in No go: eerst de tellingen, dan de verplaatsing langs dezelfde weg. Leads zonder oordeel blijven staan.
 - **Per bucket** het aantal en wie eraan werkt (beller, lijst, campagne of eigenaar).
 - **Triage.** Kies per lead of voor een selectie **Send to**: Find number, Call (bellijst of externe beller, eventueel tot een datum), Mail campaign, LinkedIn campaign, Park until, No go met reden, of terug naar Incoming. Dat kan op Incoming, in de tabel Leads (bulkbalk) en op de leadpagina. Alles gaat via `sales_triage()`: één bucket per lead, de oude flow stopt (een beller geeft de contacten terug, een wachtende campagne stopt) en elke verplaatsing staat in Activities (veld `bucket`).
 - **Bellijst.** Een lead die triage op een bellijst zet, komt op die lijst na de contacten die de weergave zelf vindt, ook als de filters hem niet zouden tonen.
@@ -385,6 +389,7 @@ De exportgeschiedenis (`list_exports`) blijft bestaan en staat op Contacts, Enri
 | --- | --- |
 | Datamodel en regels | `supabase/migrations/20261110010000_sales_crm.sql`, `20261110040000_sales_sequences_claude.sql`, `20261111000000_sales_gaps.sql` (route, logboek, slepen, concepten) |
 | Tests van de regels | `supabase/tests/sales_crm.test.sql`, `supabase/tests/sales_sequences.test.sql`, `supabase/tests/sales_gaps.test.sql` |
+| NO GO naar de bucket No go, Incoming alleen GO | `supabase/migrations/20261129000000_no_go_bucket.sql`, test `supabase/tests/no_go_bucket.test.sql`, `tests/no-go-bucket.test.ts`, opruimen `scripts/sql/2026-11-29-no-go-cleanup.sql`, tabs in `src/lib/sales/triage.ts` (`inboxTab`) |
 | Excel-import | `src/lib/sales/call-list-import.ts`, `src/app/dashboard/import/call-list-actions.ts`, `src/components/import/call-list-import.tsx`, `tests/call-list-import.test.ts` |
 | Types en labels | `src/lib/sales/database.ts`, `src/lib/sales/labels.ts` |
 | Rijen van de tabellen | `src/lib/sales/data.ts`, `src/lib/sales/rows.ts`, `src/lib/sales/grid.ts`, `src/lib/sales/vacancies.ts` |

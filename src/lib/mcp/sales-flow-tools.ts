@@ -7,7 +7,7 @@ import { check, fail, idSchema, limitSchema, ok, recordUrl, type McpToolContext 
 import { effectiveModules } from "@/lib/modules";
 import { isDevDataTitle } from "@/lib/sales/follow";
 import { filterOwnContactMembers, isColdDestination, splitOwnContacts, type SkippedLead } from "@/lib/sales/own-contact";
-import { groupOccupancy, occupancyText, summarizeBuckets, summarizeSourceLists } from "@/lib/sales/triage";
+import { groupOccupancy, inboxTab, occupancyText, summarizeBuckets, summarizeSourceLists } from "@/lib/sales/triage";
 import type { OccupancyRow } from "@/lib/sales/flow-database";
 
 /**
@@ -137,22 +137,42 @@ function registerRead(server: McpServer, ctx: McpToolContext) {
     {
       title: "Incoming leads per list",
       description:
-        "The Incoming inbox: per bucket how many leads and who works on them, per source list how many leads still have no destination, and the incoming leads themselves (optionally of one source_list).",
+        "The Incoming inbox. Incoming holds only ICP GO leads without a destination; leads without an ICP verdict are under to_judge (give them a verdict with set_icp_verdict); a NO_GO goes to bucket no_go by itself, except own contacts and the pipeline, and do not contact never shows. Returns per tab (incoming, to_judge, then the other buckets) how many leads, per source list the total, go, no_go, without_verdict and incoming (GO without destination), and the leads of Incoming and To judge themselves (optionally of one source_list).",
       inputSchema: { source_list: z.string().max(200).optional(), limit: limitSchema },
       annotations: READ_ONLY,
     },
     async ({ source_list, limit }) => {
       const rows = check(
-        await db.from("companies").select("id, name, city, prio, lead_status, bucket, source_list, created_at").limit(50000),
+        await db.from("companies").select("id, name, city, icp_decision, icp_score, lead_status, bucket, source_list, created_at").limit(50000),
         "companies",
       );
-      const leads = rows.map((r) => ({ id: r.id, bucket: r.bucket, source_list: r.source_list, worker: null }));
-      const incoming = rows
-        .filter((r) => r.bucket === "incoming" && (!source_list || (r.source_list ?? "No list") === source_list))
-        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-        .slice(0, limit)
-        .map((r) => ({ ...r, url: url("company", r.id) }));
-      return ok({ buckets: summarizeBuckets(leads).map((b) => ({ bucket: b.bucket, count: b.count })), source_lists: summarizeSourceLists(leads), incoming });
+      const leads = rows.map((r) => ({
+        id: r.id,
+        bucket: r.bucket,
+        source_list: r.source_list,
+        worker: null,
+        icp: r.icp_decision === "GO" || r.icp_decision === "NO_GO" ? r.icp_decision : null,
+        lead_status: r.lead_status,
+      }));
+      const ofTab = (tab: "incoming" | "to_judge") =>
+        rows
+          .filter((r, i) => inboxTab(leads[i]) === tab && (!source_list || (r.source_list ?? "No list") === source_list))
+          .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+          .slice(0, limit)
+          .map((r) => ({ ...r, url: url("company", r.id) }));
+      return ok({
+        buckets: summarizeBuckets(leads).map((b) => ({ bucket: b.bucket, count: b.count })),
+        source_lists: summarizeSourceLists(leads).map((s) => ({
+          name: s.name,
+          total: s.total,
+          go: s.go,
+          no_go: s.noGo,
+          without_verdict: s.toJudge,
+          incoming: s.incoming,
+        })),
+        incoming: ofTab("incoming"),
+        to_judge: ofTab("to_judge"),
+      });
     },
   );
 

@@ -125,7 +125,7 @@ Lijsten geven standaard 25 en maximaal 100 rijen, met `offset` om te bladeren. R
 | `list_campaigns` / `get_campaign` | Lopende campagnes in Instantly (mail) en Seleqt (LinkedIn) met hun leads, status per lead en wie replyde |
 | `get_occupancy` | Per bedrijf de bucket, of het vrij is, en in welke campagne, bellijst of sequence het zit of zat (kanaal, sinds, tot, reply) |
 | `list_routes` | Lopende routes, het overzicht met de hand: naam, kanaal, status, gestart, eindigt (leeg: nog niet duidelijk), aantal bedrijven, wie en notitie; `include_done` voor de afgeronde |
-| `list_incoming` | Binnengekomen: per bucket hoeveel, per bronlijst hoeveel nog zonder bestemming, en de leads zelf |
+| `list_incoming` | Binnengekomen: per bucket hoeveel (Incoming alleen GO, `to_judge` zonder oordeel), per bronlijst `total`, `go`, `no_go`, `without_verdict` en `incoming` (GO zonder bestemming), en de leads van Incoming en To judge zelf |
 | `list_followed_companies` | Gevolgde bedrijven met eigenaar en bekende vacatures, voor de taak `claude-followed` |
 
 ### Schrijven (alleen tokens met *Lezen en schrijven*)
@@ -163,7 +163,7 @@ Lijsten geven standaard 25 en maximaal 100 rijen, met `offset` om te bladeren. R
 | `add_contact` | Een contact aan een bestaand bedrijf: naam, functie, tier, mail, telefoon, LinkedIn, LinkedIn member id, rol (`main`, `backup`, `extra`) en hoofdcontactpersoon. Dezelfde LinkedIn link (in welke schrijfwijze ook) of hetzelfde member id (overal), of hetzelfde mailadres of dezelfde naam bij dit bedrijf, is dezelfde persoon: die wordt aangevuld, nooit overschreven |
 | `open_list_for_callers` / `close_list_for_callers` | Een bellijst open of dicht zetten voor bellers, met einddatum en volgorde. Alleen als de eigenaar van het token admin is |
 | `upsert_companies` | Nieuwe bedrijven met vacatures (elk met eigen link, `posted_at` en tekst) en beslissers (rol, tier) uit Apify of Prospeo. Ontdubbeld op genormaliseerd domein (ook de domeinen van samengevoegde bedrijven), daarna op de LinkedIn pagina; bekende bedrijven worden aangevuld, nooit overschreven. Een bedrijf zonder website en LinkedIn, of een vacature met een link die geen webadres is, staat met de reden in `results` (`error`, `signals_failed`); de rest wordt opgeslagen |
-| `set_icp_verdict` | ICP-oordeel GO of NO_GO (geen REVIEW; NO_GO altijd met reden), segment A of B bij GO, gesprekspunten en red flags als hele zinnen, categorie en openingszin. De score rekent het portaal uit; de leadstatus volgt (Ready of No go) |
+| `set_icp_verdict` | ICP-oordeel GO of NO_GO (geen REVIEW; NO_GO altijd met reden), segment A of B bij GO, gesprekspunten en red flags als hele zinnen, categorie en openingszin. De score rekent het portaal uit; de leadstatus volgt (Ready of No go). NO_GO zet het bedrijf vanzelf in de bucket `no_go` (niet bij own contact, pipeline of do not contact), van NO_GO naar GO gaat het terug naar `incoming`. Het antwoord geeft de nieuwe `bucket` mee |
 | `draft_sequence_text` | Een concept voor een stap van een sequence, via `sales_draft_step` en dus in Activities op de sequence met bron `claude`; Julius keurt goed in het portaal |
 | `start_sequence` | Een actieve sequence starten voor een of meer bedrijven |
 | `update_sequence_tasks` | Mail en LinkedIn stappen afvinken als klaargezet in Instantly of Seleqt, of overslaan |
