@@ -11,7 +11,7 @@ import { RECRUITMENT_AI_READ_TOOLS, RECRUITMENT_AI_WRITE_TOOLS } from "@/lib/mcp
 import { AI_REQUEST_READ_TOOLS, AI_REQUEST_WRITE_TOOLS } from "@/lib/mcp/ai-request-tools";
 import { CUSTOM_FIELD_READ_TOOLS, CUSTOM_FIELD_WRITE_TOOLS } from "@/lib/mcp/custom-field-tools";
 import type { McpDb } from "@/lib/mcp/shared";
-import { amsterdamDate, searchPattern } from "@/lib/mcp/shared";
+import { amsterdamDate, check, checkOne, searchPattern } from "@/lib/mcp/shared";
 import {
   authenticateMcpToken,
   generateMcpToken,
@@ -299,4 +299,12 @@ test("a module without a setting is drafts and suggestions", () => {
   assert.equal(toolAllowed("update_companies", {}), false);
   assert.equal(toolAllowed("update_companies", { sales: "write" }), true);
   assert.equal(toolAllowed("whoami", { sales: "read" }), true);
+});
+
+test("checkOne: no row is null, not [] (upsert_campaign could not add a campaign)", () => {
+  assert.equal(checkOne({ data: null, error: null }, "campaign"), null);
+  assert.deepEqual(checkOne({ data: { id: "a" }, error: null }, "campaign"), { id: "a" });
+  assert.throws(() => checkOne({ data: null, error: { message: "boom" } }, "campaign"), /Could not load campaign: boom/);
+  // check() keeps returning [] for an empty list, as the list tools expect.
+  assert.deepEqual(check({ data: null, error: null }, "rows"), []);
 });
