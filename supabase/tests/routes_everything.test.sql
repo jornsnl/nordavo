@@ -59,8 +59,7 @@ insert into public.companies (id, name, domain, lead_status) values
   ('00000000-0000-0000-0000-00000084c010', 'RE Stop Een', 're-stop-een-84.nl', 'ready'),
   ('00000000-0000-0000-0000-00000084c011', 'RE Stop Twee', 're-stop-twee-84.nl', 'ready'),
   ('00000000-0000-0000-0000-00000084c020', 'RE Hand lid', 're-hand-lid-84.nl', 'ready'),
-  ('00000000-0000-0000-0000-00000084c030', 'RE Oud', 're-oud-84.nl', 'ready'),
-  ('00000000-0000-0000-0000-00000084c040', 'RE Dubbel', 're-dubbel-84.nl', 'ready');
+  ('00000000-0000-0000-0000-00000084c030', 'RE Oud', 're-oud-84.nl', 'ready');
 select public.sales_add_route_members('00000000-0000-0000-0000-00000084b004', array['00000000-0000-0000-0000-00000084c001']::uuid[], false, 'claude', null);
 select public.sales_process_route('00000000-0000-0000-0000-00000084b005', false, 'claude', null);
 select pg_temp.check(finished_at is not null, 'RE Klaar is done')
@@ -238,24 +237,73 @@ select pg_temp.check(public.sales_route_for_campaign('00000000-0000-0000-0000-00
   and (pg_temp.route_of('00000000-0000-0000-0000-00000084d031')).status = 'done', 'made later: done at once');
 select pg_temp.check(public.sales_open_route_of('00000000-0000-0000-0000-00000084c030') is null, 'an imported done route occupies nobody');
 
--- Two routes on one campaign (its own route and a hand route Claude linked
--- next to it) are one batch: processing one does not skip the companies as
--- "in the route" of the other.
+-- One route per campaign and per sequence: linking a second one is refused,
+-- for Claude (service role) and for an admin, on insert and on update.
 insert into public.campaigns (id, name, provider, channel, status) values
   ('00000000-0000-0000-0000-00000084d035', 'RE Dubbel', 'instantly', 'mail', 'active');
-insert into public.sales_routes (id, name, campaign_id) values
-  ('00000000-0000-0000-0000-00000084b035', 'RE Dubbel met de hand', '00000000-0000-0000-0000-00000084d035');
-select public.sales_triage(array['00000000-0000-0000-0000-00000084c040']::uuid[],
-  'mail_campaign', '{"campaign_id": "00000000-0000-0000-0000-00000084d035"}', 'claude', null);
-update public.campaign_members set status = 'active' where campaign_id = '00000000-0000-0000-0000-00000084d035';
-update public.campaigns set status = 'finished' where id = '00000000-0000-0000-0000-00000084d035';
-select public.sales_finish_routes(pg_temp.today());
-select pg_temp.check((select count(*) from public.sales_routes where campaign_id = '00000000-0000-0000-0000-00000084d035' and stopped_at is not null) = 2,
-  'both routes of the campaign stop');
-select pg_temp.check((r ->> 'cooled_down')::int = 1 and jsonb_array_length(r -> 'skipped') = 0, 'the other route of the same campaign does not skip')
-from public.sales_process_route('00000000-0000-0000-0000-00000084b035', false, 'claude', null) r;
-select pg_temp.check(public.sales_open_route_of('00000000-0000-0000-0000-00000084c040') = 'Instantly · RE Dubbel',
-  'until the other route is processed too, it still waits');
+create function pg_temp.second_route_refused() returns void language plpgsql as $f$
+declare
+  v_msg_c constant text := 'The campaign already has the route Instantly · RE Dubbel; change that route instead';
+  v_msg_s constant text := 'The sequence already has the route Sequence · RE Seq actief; change that route instead';
+begin
+  begin
+    insert into public.sales_routes (name, campaign_id) values ('RE Dubbel twee', '00000000-0000-0000-0000-00000084d035');
+    raise exception 'FAIL: a second route for a campaign added';
+  exception when unique_violation then
+    if sqlerrm <> v_msg_c then raise; end if;
+  end;
+  begin
+    update public.sales_routes set campaign_id = '00000000-0000-0000-0000-00000084d035' where id = '00000000-0000-0000-0000-00000084b006';
+    raise exception 'FAIL: a second route linked to a campaign';
+  exception when unique_violation then
+    if sqlerrm <> v_msg_c then raise; end if;
+  end;
+  begin
+    insert into public.sales_routes (name, sequence_id) values ('RE Seq twee', '00000000-0000-0000-0000-00000084e001');
+    raise exception 'FAIL: a second route for a sequence added';
+  exception when unique_violation then
+    if sqlerrm <> v_msg_s then raise; end if;
+  end;
+  begin
+    update public.sales_routes set sequence_id = '00000000-0000-0000-0000-00000084e001' where id = '00000000-0000-0000-0000-00000084b006';
+    raise exception 'FAIL: a second route linked to a sequence';
+  exception when unique_violation then
+    if sqlerrm <> v_msg_s then raise; end if;
+  end;
+end;
+$f$;
+grant execute on function pg_temp.second_route_refused() to authenticated;
+
+select pg_temp.second_route_refused();
+reset role;
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-00000084a001", "role": "authenticated"}', true);
+set local role authenticated;
+select pg_temp.second_route_refused();
+select pg_temp.check(pg_temp.routes_of('00000000-0000-0000-0000-00000084d035') = 1 and pg_temp.routes_of('00000000-0000-0000-0000-00000084e001') = 1
+  and (select campaign_id is null and sequence_id is null from public.sales_routes where id = '00000000-0000-0000-0000-00000084b006'),
+  'still one route each, the hand route unlinked');
+
+-- Several routes on one call list stay possible.
+insert into public.sales_views (id, entity, name, is_call_list) values
+  ('00000000-0000-0000-0000-00000084f001', 'contacts', 'RE bellijst', true);
+insert into public.sales_routes (name, view_id) values
+  ('RE Bellen een', '00000000-0000-0000-0000-00000084f001'),
+  ('RE Bellen twee', '00000000-0000-0000-0000-00000084f001');
+select pg_temp.check((select count(*) from public.sales_routes where view_id = '00000000-0000-0000-0000-00000084f001') = 2,
+  'two routes on one call list');
+
+-- The admin unlinks the route of the campaign and links it again: that still works.
+update public.sales_routes set campaign_id = null where campaign_id = '00000000-0000-0000-0000-00000084d035';
+select pg_temp.check(pg_temp.routes_of('00000000-0000-0000-0000-00000084d035') = 0, 'unlinked');
+update public.sales_routes set campaign_id = '00000000-0000-0000-0000-00000084d035' where name = 'Instantly · RE Dubbel';
+select pg_temp.check(pg_temp.routes_of('00000000-0000-0000-0000-00000084d035') = 1
+  and (pg_temp.route_of('00000000-0000-0000-0000-00000084d035')).name = 'Instantly · RE Dubbel', 'linked again');
+reset role;
+select set_config('request.jwt.claims', '{"role": "service_role"}', true);
+set local role service_role;
+update public.sales_routes set sequence_id = null where sequence_id = '00000000-0000-0000-0000-00000084e001';
+update public.sales_routes set sequence_id = '00000000-0000-0000-0000-00000084e001' where name = 'Sequence · RE Seq actief';
+select pg_temp.check((pg_temp.route_of('00000000-0000-0000-0000-00000084e001')).name = 'Sequence · RE Seq actief', 'a sequence route unlinked and linked again');
 
 -- ---------------------------------------------------------------------------
 -- 3. A linked route without members shows the number by hand

@@ -17,6 +17,9 @@
 --      (sales_open_route_of, and through it sales_check_outreach,
 --      sales_is_free, sales_company_occupation, sales_occupancy, and the skip
 --      reasons of sales_add_route_members and sales_process_route).
+--   5. One route per campaign and per sequence: linking a second route to a
+--      campaign or sequence that has one is refused, with the name of the
+--      route it has.
 --   4. The daily run also stops the route of a sequence that was archived, as
 --      it does for a campaign that finished.
 --   3. A linked route whose campaign has no members registered yet shows the
@@ -82,6 +85,19 @@ begin
   if new.view_id is not null and v_link_changed
      and not exists (select 1 from public.sales_views where id = new.view_id and is_call_list) then
     raise exception 'That saved view is not a call list';
+  end if;
+  -- One route per campaign and per sequence: each already gets its own.
+  if v_link_changed and not v_gone_only and new.campaign_id is not null
+     and exists (select 1 from public.sales_routes x where x.campaign_id = new.campaign_id and x.id <> new.id) then
+    raise exception 'The campaign already has the route %; change that route instead',
+      (select x.name from public.sales_routes x where x.campaign_id = new.campaign_id and x.id <> new.id order by x.created_at limit 1)
+      using errcode = '23505';
+  end if;
+  if v_link_changed and not v_gone_only and new.sequence_id is not null
+     and exists (select 1 from public.sales_routes x where x.sequence_id = new.sequence_id and x.id <> new.id) then
+    raise exception 'The sequence already has the route %; change that route instead',
+      (select x.name from public.sales_routes x where x.sequence_id = new.sequence_id and x.id <> new.id order by x.created_at limit 1)
+      using errcode = '23505';
   end if;
   if tg_op = 'UPDATE' and v_link_changed and not v_gone_only
      and num_nonnulls(new.campaign_id, new.sequence_id, new.view_id) > 0

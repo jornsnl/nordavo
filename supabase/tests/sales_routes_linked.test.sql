@@ -112,14 +112,45 @@ begin
   end;
 end $$;
 
--- The admin links: the type follows, at most one link, a call list must be a call list.
+-- The admin cannot link the hand route to campaign A either: the campaign
+-- has its own route already (20261130010000_routes_everything.sql).
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-0000000082a1", "role": "authenticated"}', true);
-update public.sales_routes set campaign_id = '00000000-0000-0000-0000-0000000082d1', ends_on = pg_temp.today() - 1
-where id = '00000000-0000-0000-0000-0000000082b1';
-select pg_temp.check(route_type = 'instantly', 'the type follows the campaign')
-from public.sales_routes where id = '00000000-0000-0000-0000-0000000082b1';
 do $$
 begin
+  update public.sales_routes set campaign_id = '00000000-0000-0000-0000-0000000082d1' where id = '00000000-0000-0000-0000-0000000082b1';
+  raise exception 'FAIL: a second route linked to campaign A';
+exception when unique_violation then
+  if sqlerrm <> 'The campaign already has the route Instantly · Route mail A; change that route instead' then raise; end if;
+end $$;
+
+-- So the notes go onto the route of campaign A, which takes over the id and
+-- the name of the hand route (test plumbing); the hand route goes.
+reset role;
+delete from public.sales_routes where id = '00000000-0000-0000-0000-0000000082b1';
+update public.sales_routes set id = '00000000-0000-0000-0000-0000000082b1', name = 'Mail A'
+where campaign_id = '00000000-0000-0000-0000-0000000082d1';
+set local role authenticated;
+update public.sales_routes set status_note = 'Loopt goed', next_action = 'Bellen met Floris', next_action_on = pg_temp.today() - 1,
+  after_end = 'cooled_down', ends_on = pg_temp.today() - 1
+where id = '00000000-0000-0000-0000-0000000082b1';
+select pg_temp.check(route_type = 'instantly' and campaign_id = '00000000-0000-0000-0000-0000000082d1', 'the route of the campaign has its type')
+from public.sales_routes where id = '00000000-0000-0000-0000-0000000082b1';
+
+-- The admin unlinks and links the same route again; the type stays.
+update public.sales_routes set campaign_id = null where id = '00000000-0000-0000-0000-0000000082b1';
+update public.sales_routes set campaign_id = '00000000-0000-0000-0000-0000000082d1' where id = '00000000-0000-0000-0000-0000000082b1';
+select pg_temp.check(route_type = 'instantly' and campaign_id = '00000000-0000-0000-0000-0000000082d1', 'unlink and link the same route again')
+from public.sales_routes where id = '00000000-0000-0000-0000-0000000082b1';
+
+-- At most one link, a call list must be a call list, done never by hand.
+do $$
+begin
+  begin
+    insert into public.sales_routes (name, campaign_id) values ('Mail A twee', '00000000-0000-0000-0000-0000000082d1');
+    raise exception 'FAIL: a second route for campaign A added';
+  exception when unique_violation then
+    if sqlerrm not like 'The campaign already has the route Mail A;%' then raise; end if;
+  end;
   begin
     update public.sales_routes set view_id = '00000000-0000-0000-0000-0000000082f1' where id = '00000000-0000-0000-0000-0000000082b1';
     raise exception 'FAIL: two links';
@@ -171,8 +202,8 @@ set local role service_role;
 -- Every campaign and sequence has its own route already
 -- (20261130010000_routes_everything.sql); the test gives those a known id and
 -- a short name, and sets their end and the choice after it, as Claude would.
-select pg_temp.check((select count(*) from public.sales_routes where campaign_id = '00000000-0000-0000-0000-0000000082d1') = 2,
-  'campaign A: its own route and the hand route the admin linked');
+select pg_temp.check((select count(*) from public.sales_routes where campaign_id = '00000000-0000-0000-0000-0000000082d1') = 1,
+  'campaign A: one route');
 update public.sales_routes set id = '00000000-0000-0000-0000-0000000082b3', name = 'Mail B', updated_source = 'claude'
 where campaign_id = '00000000-0000-0000-0000-0000000082d2';
 update public.sales_routes set id = '00000000-0000-0000-0000-0000000082b2', name = 'Sequence', ends_on = pg_temp.today() - 1,
@@ -220,8 +251,6 @@ select pg_temp.check((select array_agg(x ->> 'id' order by x ->> 'id') from json
   = array['00000000-0000-0000-0000-0000000082b1', '00000000-0000-0000-0000-0000000082b2', '00000000-0000-0000-0000-0000000082b4',
           '00000000-0000-0000-0000-0000000082b5', '00000000-0000-0000-0000-0000000082b6', '00000000-0000-0000-0000-0000000082b9'],
   'the six routes here that ended stop');
-select pg_temp.check(stopped_at is null, 'the own route of campaign A runs on (no end date, campaign active)')
-from public.sales_routes where campaign_id = '00000000-0000-0000-0000-0000000082d1' and id <> '00000000-0000-0000-0000-0000000082b1';
 select pg_temp.check(exists (
   select 1 from jsonb_array_elements(current_setting('test.run')::jsonb -> 'routes') x
   where x ->> 'id' = '00000000-0000-0000-0000-0000000082b1' and (x ->> 'companies')::int = 3 and (x ->> 'open_replies')::int = 1
@@ -358,9 +387,18 @@ from public.sales_process_route('00000000-0000-0000-0000-0000000082b9', false, '
 select pg_temp.check(status = 'done', 'the unlinked route is done')
 from public.sales_routes where id = '00000000-0000-0000-0000-0000000082b9';
 
--- A new link starts the route again.
-update public.sales_routes set campaign_id = '00000000-0000-0000-0000-0000000082d2' where id = '00000000-0000-0000-0000-0000000082b5';
-select pg_temp.check(finished_at is null and finish_result is null and stopped_at is null and status = 'running', 'a new link starts again')
+-- A new link starts the route again (a campaign has one route, so: off and on again).
+do $$
+begin
+  update public.sales_routes set campaign_id = '00000000-0000-0000-0000-0000000082d2' where id = '00000000-0000-0000-0000-0000000082b5';
+  raise exception 'FAIL: linked to the campaign of Mail B';
+exception when unique_violation then
+  if sqlerrm not like 'The campaign already has the route Mail B;%' then raise; end if;
+end $$;
+update public.sales_routes set campaign_id = null where id = '00000000-0000-0000-0000-0000000082b5';
+update public.sales_routes set campaign_id = '00000000-0000-0000-0000-0000000082d3' where id = '00000000-0000-0000-0000-0000000082b5';
+select pg_temp.check(campaign_id = '00000000-0000-0000-0000-0000000082d3' and finished_at is null and finish_result is null
+  and stopped_at is null and status = 'running', 'a new link starts again')
 from public.sales_routes where id = '00000000-0000-0000-0000-0000000082b5';
 
 -- Members do not run the daily run.

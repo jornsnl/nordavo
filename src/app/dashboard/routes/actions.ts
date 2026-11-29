@@ -35,6 +35,8 @@ function firstIssue(error: z.ZodError): string {
 function saveError(message: string | undefined, fallback: string): string {
   if (!message) return fallback;
   if (/not a call list/i.test(message)) return "That saved view is not a call list.";
+  // Every campaign and sequence has its own route already; the message names it.
+  if (/already has the route/i.test(message)) return message.replace(/^.*?(The (campaign|sequence) already has the route)/, "$1") + ".";
   if (/sales_routes_one_link/.test(message)) return "A route links to at most one: a campaign, a sequence or a call list.";
   if (/Only an admin/i.test(message)) return ADMIN_ONLY;
   if (/Mark the route as processed/i.test(message)) return "A route becomes done only when you mark it as processed.";

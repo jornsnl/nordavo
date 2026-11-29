@@ -315,7 +315,8 @@ from jsonb_array_elements(public.sales_check_outreach(array['rm-vrij-83.nl'])) x
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-00000083a001", "role": "authenticated"}', true);
 do $$
 begin
-  update public.sales_routes set campaign_id = '00000000-0000-0000-0000-00000083d001' where id = '00000000-0000-0000-0000-00000083b002';
+  -- A call list (which may have several routes), so only the own companies stand in the way.
+  update public.sales_routes set view_id = '00000000-0000-0000-0000-00000083f001' where id = '00000000-0000-0000-0000-00000083b002';
   raise exception 'FAIL: a route with companies of its own linked';
 exception when invalid_parameter_value then
   if sqlerrm not like '%companies of its own%' then raise; end if;
