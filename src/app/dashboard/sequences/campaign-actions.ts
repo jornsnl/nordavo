@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireModule } from "@/lib/auth";
 import type { Json } from "@/lib/database.types";
-import { parseMemberCsv } from "@/lib/sales/campaign-import";
+import { addRegisterResult, emptyRegisterTotals, parseMemberCsv, registerSummary } from "@/lib/sales/campaign-import";
 import { createClient } from "@/lib/supabase/server";
 
 // Campaigns in Instantly and Seleqt (feedback Julius, 4f7fd90a): status by
@@ -68,9 +68,8 @@ export async function importCampaignMembers(
     return [{ email: m.email, contact_id: contactId ?? null, status: m.status, replied_at: m.repliedAt, reply_outcome: m.replyOutcome }];
   });
 
-  let added = 0;
-  let updated = 0;
-  let refused = 0;
+  const totals = emptyRegisterTotals();
+  totals.unknown = unknown;
   for (let i = 0; i < members.length; i += 500) {
     const { data, error } = await db.rpc("sales_register_campaign_members", {
       p_campaign: id,
@@ -79,14 +78,11 @@ export async function importCampaignMembers(
       p_source: "import",
     });
     if (error) return { ok: false, error: error.message };
-    added += data?.added ?? 0;
-    updated += data?.updated ?? 0;
-    unknown += data?.unknown?.length ?? 0;
-    refused += data?.refused?.length ?? 0;
+    addRegisterResult(totals, data);
   }
   revalidatePath("/dashboard/sequences", "layout");
   return {
     ok: true,
-    message: `${added} added, ${updated} updated${unknown ? `, ${unknown} not found as a contact` : ""}${refused ? `, ${refused} already in another running campaign` : ""}${parsed.skipped ? `, ${parsed.skipped} lines without mail or LinkedIn` : ""}.`,
+    message: `${registerSummary(totals)}${parsed.skipped ? `, ${parsed.skipped} lines without mail or LinkedIn` : ""}.`,
   };
 }

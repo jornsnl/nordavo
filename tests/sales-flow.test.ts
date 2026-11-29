@@ -17,7 +17,7 @@ import { campaignStatusFor, mapCampaignLead } from "@/lib/integrations/instantly
 
 test("summarizeBuckets counts per bucket and per worker, in bucket order", () => {
   const out = summarizeBuckets([
-    { id: "1", bucket: "incoming", source_list: "Scrape week 46", worker: null },
+    { id: "1", bucket: "incoming", source_list: "Scrape week 46", worker: null, icp: "GO" },
     { id: "2", bucket: "call", source_list: "Scrape week 46", worker: "Webpartners" },
     { id: "3", bucket: "call", source_list: "Partner X", worker: "Webpartners" },
     { id: "4", bucket: "call", source_list: "Partner X", worker: "Own list" },
@@ -35,15 +35,15 @@ test("summarizeBuckets counts per bucket and per worker, in bucket order", () =>
 
 test("summarizeSourceLists shows per list how many still have no destination, waiting lists first", () => {
   const out = summarizeSourceLists([
-    { id: "1", bucket: "incoming", source_list: "Scrape week 46", worker: null },
-    { id: "2", bucket: "call", source_list: "Scrape week 46", worker: null },
-    { id: "3", bucket: "find_number", source_list: "Partner X", worker: null },
-    { id: "4", bucket: "incoming", source_list: null, worker: null },
-    { id: "5", bucket: "incoming", source_list: "Scrape week 46", worker: null },
+    { id: "1", bucket: "incoming", source_list: "Scrape week 46", worker: null, icp: "GO" },
+    { id: "2", bucket: "call", source_list: "Scrape week 46", worker: null, icp: "GO" },
+    { id: "3", bucket: "find_number", source_list: "Partner X", worker: null, icp: "GO" },
+    { id: "4", bucket: "incoming", source_list: null, worker: null, icp: "GO" },
+    { id: "5", bucket: "incoming", source_list: "Scrape week 46", worker: null, icp: "GO" },
   ]);
-  assert.deepEqual(out[0], { name: "Scrape week 46", total: 3, incoming: 2 });
-  assert.deepEqual(out.find((s) => s.name === "No list"), { name: "No list", total: 1, incoming: 1 });
-  assert.deepEqual(out.at(-1), { name: "Partner X", total: 1, incoming: 0 });
+  assert.deepEqual(out[0], { name: "Scrape week 46", total: 3, go: 3, noGo: 0, toJudge: 0, incoming: 2 });
+  assert.deepEqual(out.find((s) => s.name === "No list"), { name: "No list", total: 1, go: 1, noGo: 0, toJudge: 0, incoming: 1 });
+  assert.deepEqual(out.at(-1), { name: "Partner X", total: 1, go: 1, noGo: 0, toJudge: 0, incoming: 0 });
 });
 
 test("a lead is free only in incoming or free and with nothing running", () => {

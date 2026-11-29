@@ -7,7 +7,7 @@ import { check, fail, idSchema, limitSchema, ok, recordUrl, type McpToolContext 
 import { effectiveModules } from "@/lib/modules";
 import { isDevDataTitle } from "@/lib/sales/follow";
 import { filterOwnContactMembers, isColdDestination, splitOwnContacts, type SkippedLead } from "@/lib/sales/own-contact";
-import { groupOccupancy, occupancyText, summarizeBuckets, summarizeSourceLists } from "@/lib/sales/triage";
+import { groupOccupancy, inboxTab, occupancyText, summarizeBuckets, summarizeSourceLists } from "@/lib/sales/triage";
 import type { OccupancyRow } from "@/lib/sales/flow-database";
 
 /**
@@ -137,22 +137,42 @@ function registerRead(server: McpServer, ctx: McpToolContext) {
     {
       title: "Incoming leads per list",
       description:
-        "The Incoming inbox: per bucket how many leads and who works on them, per source list how many leads still have no destination, and the incoming leads themselves (optionally of one source_list).",
+        "The Incoming inbox. Incoming holds only ICP GO leads without a destination; leads without an ICP verdict are under to_judge (give them a verdict with set_icp_verdict); a NO_GO goes to bucket no_go by itself, except own contacts and the pipeline, and do not contact never shows. Returns per tab (incoming, to_judge, then the other buckets) how many leads, per source list the total, go, no_go, without_verdict and incoming (GO without destination), and the leads of Incoming and To judge themselves (optionally of one source_list).",
       inputSchema: { source_list: z.string().max(200).optional(), limit: limitSchema },
       annotations: READ_ONLY,
     },
     async ({ source_list, limit }) => {
       const rows = check(
-        await db.from("companies").select("id, name, city, prio, lead_status, bucket, source_list, created_at").limit(50000),
+        await db.from("companies").select("id, name, city, icp_decision, icp_score, lead_status, bucket, source_list, created_at").limit(50000),
         "companies",
       );
-      const leads = rows.map((r) => ({ id: r.id, bucket: r.bucket, source_list: r.source_list, worker: null }));
-      const incoming = rows
-        .filter((r) => r.bucket === "incoming" && (!source_list || (r.source_list ?? "No list") === source_list))
-        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-        .slice(0, limit)
-        .map((r) => ({ ...r, url: url("company", r.id) }));
-      return ok({ buckets: summarizeBuckets(leads).map((b) => ({ bucket: b.bucket, count: b.count })), source_lists: summarizeSourceLists(leads), incoming });
+      const leads = rows.map((r) => ({
+        id: r.id,
+        bucket: r.bucket,
+        source_list: r.source_list,
+        worker: null,
+        icp: r.icp_decision === "GO" || r.icp_decision === "NO_GO" ? r.icp_decision : null,
+        lead_status: r.lead_status,
+      }));
+      const ofTab = (tab: "incoming" | "to_judge") =>
+        rows
+          .filter((r, i) => inboxTab(leads[i]) === tab && (!source_list || (r.source_list ?? "No list") === source_list))
+          .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+          .slice(0, limit)
+          .map((r) => ({ ...r, url: url("company", r.id) }));
+      return ok({
+        buckets: summarizeBuckets(leads).map((b) => ({ bucket: b.bucket, count: b.count })),
+        source_lists: summarizeSourceLists(leads).map((s) => ({
+          name: s.name,
+          total: s.total,
+          go: s.go,
+          no_go: s.noGo,
+          without_verdict: s.toJudge,
+          incoming: s.incoming,
+        })),
+        incoming: ofTab("incoming"),
+        to_judge: ofTab("to_judge"),
+      });
     },
   );
 
@@ -249,7 +269,7 @@ function registerWrite(server: McpServer, ctx: McpToolContext) {
     {
       title: "Leads in a campaign and replies",
       description:
-        "Who is in a campaign and who replied. Each member is found by contact_id, company_id or the email of a contact. status: active (in the campaign), replied (with replied_at and reply_outcome reply_positief, reply_neutraal or reply_negatief), finished, stopped, bounced, unsubscribed. A lead already in another running campaign is refused and named unless force is true. An own contact (a company we have contact with ourselves) is never added to a campaign: it comes back under refused_own_contact. Log the reply text itself with log_activity.",
+        "Who is in a campaign and who replied. Each member is found by contact_id, company_id or the email of a contact. status: active (in the campaign), replied (with replied_at and reply_outcome reply_positief, reply_neutraal or reply_negatief), finished, stopped, bounced, unsubscribed. A lead already in another running campaign is refused and named unless force is true. An own contact (a company we have contact with ourselves) is never added to a campaign: it comes back under refused_own_contact. The lead status follows where the company is: a member in a running campaign (active or paused) makes it in_sequence with the campaign as bucket; a member that ended without a reply, or any member of a finished campaign, makes a new or ready company cooled_down (a week). Do not contact, no go, nee_geen_interesse, nu_niet, own contacts, the pipeline and companies that replied are left alone. lead_status in the result counts the companies that changed. Always register companies you added from a campaign (upsert_companies): otherwise they stay on new. Log the reply text itself with log_activity.",
       inputSchema: {
         campaign_id: idSchema,
         members: z
@@ -286,7 +306,13 @@ function registerWrite(server: McpServer, ctx: McpToolContext) {
       });
       if (error) return fail(`Could not register the members: ${error.message}`);
       if (protectedMembers.length === 0) return ok(data);
-      return ok({ ...(data as object), refused_own_contact: protectedMembers.map((s) => ({ id: s.id, name: s.name, reason: s.reason })) });
+      return ok({
+        ...data,
+        refused_own_contact: [
+          ...protectedMembers.map((s) => ({ id: s.id, name: s.name, reason: s.reason })),
+          ...(data?.refused_own_contact ?? []).map((r) => ({ id: r.company_id, reason: r.reason })),
+        ],
+      });
     },
   );
 

@@ -48,6 +48,8 @@ export type CompanyOccupancy = {
   repliedAt: string | null;
   status: string;
   active: boolean;
+  /** The campaign, sequence, call list or caller (sales_occupancy.ref_id). */
+  refId?: string | null;
 };
 
 /** A lead is free when it is in Incoming or Free and nothing runs for it. */
@@ -86,6 +88,7 @@ export function groupOccupancy(rows: OccupancyRow[]): Map<string, CompanyOccupan
       repliedAt: r.replied_at,
       status: r.status,
       active: r.active,
+      refId: r.ref_id,
     });
     out.set(r.company_id, list);
   }
@@ -101,10 +104,49 @@ export type InboxLead = {
   source_list: string | null;
   /** Who works on it: caller, call list or campaign name, or the owner. */
   worker: string | null;
+  /** The ICP verdict; empty is not judged yet. */
+  icp?: IcpVerdict | null;
+  lead_status?: string | null;
 };
 
+export type IcpVerdict = "GO" | "NO_GO";
+
+/**
+ * What the inbox shows: the buckets, with Incoming split in two (ticket "NO GO
+ * bedrijven automatisch uit Incoming", 20261129000000_no_go_bucket.sql).
+ * Incoming is GO without a destination; To judge is no verdict yet.
+ */
+export type InboxTab = SalesBucket | "to_judge";
+
+export const toJudgeTab: Option<"to_judge"> = {
+  value: "to_judge",
+  label: "To judge",
+  tone: "warning",
+  description: "No ICP verdict yet: give GO or NO GO on the lead page",
+};
+
+/** The tabs of the inbox in order: Incoming, To judge, then the other buckets. */
+export const inboxTabs: Option<InboxTab>[] = [salesBuckets[0], toJudgeTab, ...salesBuckets.slice(1)];
+
+export function inboxTabOption(value: string | null | undefined): Option<InboxTab> {
+  return inboxTabs.find((b) => b.value === value) ?? inboxTabs[0];
+}
+
+/**
+ * The tab a lead is in. In bucket incoming: GO is Incoming, no verdict is To
+ * judge, and NO_GO or do not contact is in neither (the database moves NO_GO to
+ * no go, except own contacts and the pipeline). null: not shown in a tab.
+ */
+export function inboxTab(lead: Pick<InboxLead, "bucket" | "icp" | "lead_status">): InboxTab | null {
+  if (lead.bucket !== "incoming") return lead.bucket;
+  if (lead.lead_status === "do_not_contact") return null;
+  if (lead.icp === "GO") return "incoming";
+  if (!lead.icp) return "to_judge";
+  return null;
+}
+
 export type BucketSummary = {
-  bucket: SalesBucket;
+  bucket: InboxTab;
   count: number;
   /** Per worker (caller, list, campaign, owner): how many. Unassigned is "". */
   workers: { name: string; count: number }[];
@@ -114,21 +156,27 @@ export type SourceListSummary = {
   name: string;
   /** Leads that came in with this list. */
   total: number;
-  /** Still in Incoming: no destination yet. */
+  /** Of those: ICP GO, NO GO and not judged yet. */
+  go: number;
+  noGo: number;
+  toJudge: number;
+  /** GO and still in Incoming: no destination yet. */
   incoming: number;
 };
 
-/** Counts per bucket with who works on it, in bucket order. */
+/** Counts per tab (Incoming, To judge, the other buckets) with who works on it, in tab order. */
 export function summarizeBuckets(leads: InboxLead[]): BucketSummary[] {
-  const byBucket = new Map<SalesBucket, Map<string, number>>();
+  const byTab = new Map<InboxTab, Map<string, number>>();
   for (const l of leads) {
-    const workers = byBucket.get(l.bucket) ?? new Map<string, number>();
+    const tab = inboxTab(l);
+    if (!tab) continue;
+    const workers = byTab.get(tab) ?? new Map<string, number>();
     const name = l.worker ?? "";
     workers.set(name, (workers.get(name) ?? 0) + 1);
-    byBucket.set(l.bucket, workers);
+    byTab.set(tab, workers);
   }
-  return salesBuckets.map((b) => {
-    const workers = byBucket.get(b.value) ?? new Map<string, number>();
+  return inboxTabs.map((b) => {
+    const workers = byTab.get(b.value) ?? new Map<string, number>();
     return {
       bucket: b.value,
       count: [...workers.values()].reduce((a, n) => a + n, 0),
@@ -139,17 +187,25 @@ export function summarizeBuckets(leads: InboxLead[]): BucketSummary[] {
   });
 }
 
-/** Per source list how many came in and how many still wait in Incoming; lists with waiting leads first. */
+/**
+ * Per source list how many came in, how many are GO, NO GO and not judged
+ * yet, and how many GO still wait in Incoming; lists with work left first.
+ */
 export function summarizeSourceLists(leads: InboxLead[]): SourceListSummary[] {
   const map = new Map<string, SourceListSummary>();
   for (const l of leads) {
     const name = l.source_list?.trim() || "No list";
-    const s = map.get(name) ?? { name, total: 0, incoming: 0 };
+    const s = map.get(name) ?? { name, total: 0, go: 0, noGo: 0, toJudge: 0, incoming: 0 };
     s.total += 1;
-    if (l.bucket === "incoming") s.incoming += 1;
+    if (l.icp === "GO") s.go += 1;
+    else if (l.icp === "NO_GO") s.noGo += 1;
+    else s.toJudge += 1;
+    if (inboxTab(l) === "incoming") s.incoming += 1;
     map.set(name, s);
   }
-  return [...map.values()].sort((a, b) => b.incoming - a.incoming || a.name.localeCompare(b.name, "nl", { numeric: true }));
+  return [...map.values()].sort(
+    (a, b) => b.incoming + b.toJudge - (a.incoming + a.toJudge) || a.name.localeCompare(b.name, "nl", { numeric: true }),
+  );
 }
 
 /** Checks the extra input a destination needs; returns an error sentence or null. */

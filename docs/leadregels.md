@@ -18,6 +18,7 @@ De regels staan in het Google Doc *01 Leadregels*. Dit document zegt per onderde
 - Een NO_GO heeft altijd een reden (`companies_no_go_needs_reason`). De reden staat in de leadlijst als kolom *No go reason* en als tooltip op de ICP cel, en op de leadpagina in de kaart *ICP and score*.
 - Gesprekspunten (`talking_points`) en rode vlaggen (`red_flags`) zijn twee lijsten met hele zinnen. Oude red flags (losse stukjes van voor 20 november) worden bij het tonen weer tot zinnen geplakt; bezwaren en vragen daaruit staan bij de gesprekspunten tot iemand de kaart opslaat.
 - De tab *ICP to judge* op Leads is de wachtrij van bedrijven zonder oordeel: GO met segment, of No go met reden.
+- Een NO_GO zet het bedrijf ook vanzelf in de bucket No go, en terug naar GO weer in Incoming (sinds 29 november 2026, zie [sales.md](./sales.md#binnengekomen-en-triage)). Op Incoming staan bedrijven zonder oordeel onder *To judge*.
 
 ## 2. Segment
 
@@ -53,7 +54,8 @@ De regels staan in het Google Doc *01 Leadregels*. Dit document zegt per onderde
 
 | Overgang | Hoe |
 | --- | --- |
-| Route afgelopen zonder reactie | Een campagnelid of sequence die eindigt zonder reply zet een bedrijf op In sequence naar Cooled down, met `recontact_from` = vandaag + 7 (`sales_route_ended`) |
+| Route afgelopen zonder reactie | Een campagnelid of sequence die eindigt zonder reply zet een bedrijf op In sequence naar Cooled down, met `recontact_from` = vandaag + 7 (`sales_route_ended`). Een gekoppelde lopende route die eindigt, geeft zijn leads zonder reply de keuze van de route: Cooled down, Free of de volgende route (`sales_finish_routes`, zie [sales.md](./sales.md#lopende-routes-running-routes)) |
+| Import uit een campagne | Nog lopend (Active of Paused): In sequence. Klaar zonder reply: een bedrijf op New of Ready naar Cooled down, `recontact_from` = vandaag + 7 (`sales_campaign_cooled_down`). Do not contact, No go, Nee, Nu niet, own contact, pipeline en een reply blijven staan |
 | Cooled down zonder nieuw signaal | De dagelijkse run zet het na de week op Ready |
 | Cooled down met een nieuwe vacature of ander actief signaal | Direct Ready (trigger op `signals`) |
 | Nee / geen interesse | `recontact_from` = vandaag + 3 maanden. Daarna Ready, met als volgende actie en notitie dat een ander kanaal de voorkeur heeft. Een nieuw signaal eerder: een taak voor persoonlijke opvolging, niet terug in een campagne |

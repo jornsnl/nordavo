@@ -1448,7 +1448,7 @@ function registerSalesWriteTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Add companies and vacancies",
       description:
-        "Add new companies with their vacancies (signals) and decision makers from Apify or Prospeo. Companies are matched on the normalized domain (also the domains of merged companies), then on the company LinkedIn URL: a known company is filled in (never overwritten) and a vacancy seen again only updates its last seen date. Give every vacancy its own link (source_url, e.g. nl.indeed.com/viewjob?jk=...), its posted_at and its text (description). A company without website and LinkedIn page, or a vacancy with a link that is not a web address, is reported in results with the reason; the rest is saved. New companies start as lead status new; possible_duplicates lists companies with a similar name on another domain. At most 50 per call.",
+        "Add new companies with their vacancies (signals) and decision makers from Apify or Prospeo. Companies are matched on the normalized domain (also the domains of merged companies), then on the company LinkedIn URL: a known company is filled in (never overwritten) and a vacancy seen again only updates its last seen date. Give every vacancy its own link (source_url, e.g. nl.indeed.com/viewjob?jk=...), its posted_at and its text (description). A company without website and LinkedIn page, or a vacancy with a link that is not a web address, is reported in results with the reason; the rest is saved. New companies start as lead status new: companies that come from a campaign in Instantly or Seleqt must be registered right after with register_campaign_members, which puts them on in_sequence or cooled_down. possible_duplicates lists companies with a similar name on another domain. At most 50 per call.",
       inputSchema: {
         source: z.enum(["apify", "prospeo"]),
         companies: z.array(upsertCompanySchema).min(1).max(50),
@@ -1566,7 +1566,7 @@ function registerSalesWriteTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Set ICP verdict",
       description:
-        "Record the ICP verdict of a company (leadregels, deel 1 and 2). decision GO or NO_GO; there is no REVIEW: in doubt choose GO and put the doubt in talking_points. A NO_GO always needs a short reason (shown in the lead list). With GO give the segment: A (SaaS or software with its own product, any sector, base 50) or B (any other ICP company with its own IT or data team, or a software or automation agency with ongoing work, base 30). The score is computed by the portal from the segment and the active signals: do not send one. talking_points and red_flags are lists of whole sentences (they replace the lists): talking points never lower the score (Dutch required, EU residence, office days, junior, temporary or part time, over 150 FTE, no technical decision maker visible); red flags are real risks (VOG or nationality, sensitive data, embedded or hardware on site). The lead status follows while the company was only judged (new, ready or no go): GO is ready, NO_GO is no go. Logged with source claude.",
+        "Record the ICP verdict of a company (leadregels, deel 1 and 2). decision GO or NO_GO; there is no REVIEW: in doubt choose GO and put the doubt in talking_points. A NO_GO always needs a short reason (shown in the lead list). With GO give the segment: A (SaaS or software with its own product, any sector, base 50) or B (any other ICP company with its own IT or data team, or a software or automation agency with ongoing work, base 30). The score is computed by the portal from the segment and the active signals: do not send one. talking_points and red_flags are lists of whole sentences (they replace the lists): talking points never lower the score (Dutch required, EU residence, office days, junior, temporary or part time, over 150 FTE, no technical decision maker visible); red flags are real risks (VOG or nationality, sensitive data, embedded or hardware on site). The lead status follows: GO is ready while the company was only judged (new, ready or no go); NO_GO is no go, and the company moves to bucket no_go by itself (out of Incoming, an old call list or waiting campaign ends), except an own contact, a company in the pipeline and do not contact. A NO_GO that becomes GO goes back to bucket incoming. The answer gives the new lead_status and bucket. Logged with source claude.",
       inputSchema: {
         company_id: idSchema,
         decision: icpDecision,
@@ -1609,13 +1609,15 @@ function registerSalesWriteTools(server: McpServer, ctx: McpToolContext) {
       });
       if (error) return rpcError(error, "save the verdict")!;
       const after = check(
-        await db.from("companies").select("lead_status, segment, icp_score").eq("id", input.company_id).maybeSingle(),
+        await db.from("companies").select("lead_status, segment, icp_score, bucket, bucket_reason").eq("id", input.company_id).maybeSingle(),
         "company",
       );
       const score = await db.rpc("sales_company_score", { p_company: input.company_id });
       return ok({
         company_id: input.company_id,
         lead_status: after?.lead_status ?? derived ?? company.lead_status,
+        bucket: after?.bucket ?? null,
+        ...(after?.bucket === "no_go" && after.bucket_reason ? { bucket_reason: after.bucket_reason } : {}),
         segment: after?.segment ?? null,
         score: after?.icp_score ?? null,
         score_breakdown: formatScore(parseScore(score.data)),
