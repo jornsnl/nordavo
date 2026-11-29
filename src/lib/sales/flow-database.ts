@@ -79,7 +79,7 @@ export type CallRejectionRow = {
 export type OccupancyRow = {
   company_id: string;
   contact_id: string | null;
-  kind: "campaign" | "sequence" | "caller" | "call_list";
+  kind: "campaign" | "sequence" | "caller" | "call_list" | "route";
   channel: string;
   provider: string;
   label: string;
