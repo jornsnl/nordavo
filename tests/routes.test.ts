@@ -1,29 +1,38 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  ROUTE_PICKABLE_STATUSES,
+  ROUTE_TYPES,
   changesLink,
   linkPatch,
   linkValue,
   mergeRoute,
   newRouteSchema,
   nextActionOverdue,
+  parseCompanyLines,
   replyWaiting,
+  routeCanProcess,
   routeLinkCount,
   routePatchSchema,
   routeRuleError,
+  routeTakesCompanies,
+  routeTypeLabel,
   sortRoutes,
   visibleRoutes,
 } from "@/lib/sales/routes";
 
-// Running routes (deel B, and linked since 29 november 2026): standard order,
-// the done filter, the fields, the link and the choice after the end.
+// Routes (Sequences and Running routes merged, 30 november 2026; linked since
+// 29 november): standard order, the done filter, the fields, the route types,
+// the link, the companies of a route and the choice after processing.
 
-const r = (name: string, status: string | null, ends_on: string | null) =>
-  ({ name, status, ends_on }) as { name: string; status: "planned" | "running" | "paused" | "done" | null; ends_on: string | null };
+type Status = "planned" | "running" | "paused" | "to_process" | "done";
+const r = (name: string, status: Status | null, ends_on: string | null) =>
+  ({ name, status, ends_on }) as { name: string; status: Status | null; ends_on: string | null };
 
-test("running first, then planned, paused, no status, done; then the end date, empty last", () => {
+test("to process first, then running, planned, paused, no status, done; then the end date, empty last", () => {
   const rows = [
     r("Klaar", "done", "2026-01-01"),
+    r("Verwerken", "to_process", null),
     r("Gepland", "planned", null),
     r("Loopt later", "running", "2026-12-31"),
     r("Leeg", null, null),
@@ -33,7 +42,7 @@ test("running first, then planned, paused, no status, done; then the end date, e
   ];
   assert.deepEqual(
     sortRoutes(rows).map((x) => x.name),
-    ["Loopt eerst", "Loopt later", "Loopt open", "Gepland", "Pauze", "Leeg", "Klaar"],
+    ["Verwerken", "Loopt eerst", "Loopt later", "Loopt open", "Gepland", "Pauze", "Leeg", "Klaar"],
   );
 });
 
@@ -55,6 +64,10 @@ test("an end date can be set and cleared again", () => {
   assert.equal(routePatchSchema.safeParse({ ends_on: "31-12-2026" }).success, false);
   assert.deepEqual(routePatchSchema.parse({ status_note: "  " }), { status_note: null });
   assert.equal(routePatchSchema.safeParse({ status: "bezig" }).success, false);
+  // Done comes only from processing; to process may be picked.
+  assert.equal(routePatchSchema.safeParse({ status: "done" }).success, false);
+  assert.deepEqual(routePatchSchema.parse({ status: "to_process" }), { status: "to_process" });
+  assert.deepEqual([...ROUTE_PICKABLE_STATUSES], ["planned", "running", "paused", "to_process"]);
   assert.equal(routePatchSchema.safeParse({ company_count: -1 }).success, false);
 });
 
@@ -114,7 +127,8 @@ test("after the end: cooled down by default, next route needs a route and not it
   assert.equal(newRouteSchema.parse({ name: "R" }).after_end, undefined);
   assert.equal(mergeRoute(null, {}).after_end, "cooled_down");
   assert.equal(routePatchSchema.safeParse({ after_end: "later" }).success, false);
-  for (const after_end of ["cooled_down", "free"] as const) assert.equal(routeRuleError({ after_end }), null);
+  for (const after_end of ["cooled_down", "free", "leave"] as const) assert.equal(routeRuleError({ after_end }), null);
+  assert.deepEqual(routePatchSchema.parse({ after_end: "leave" }), { after_end: "leave" });
   assert.equal(routeRuleError({ after_end: "next_route" }), "Pick the next route.");
   assert.equal(routeRuleError({ after_end: "next_route", next_route_id: B, id: A }), null);
   assert.equal(routeRuleError({ after_end: "next_route", next_route_id: A, id: A }), "A route cannot follow itself.");
@@ -130,7 +144,8 @@ test("a next action with a date in the past is overdue, unless the route is done
   assert.equal(nextActionOverdue({ next_action_on: "2026-11-29", status: "running" }, today), false);
   assert.equal(nextActionOverdue({ next_action_on: null, status: "running" }, today), false);
   assert.equal(nextActionOverdue({ next_action_on: "2026-11-01", status: "done" }, today), false);
-  // The effective status counts: a campaign that finished makes the route done.
+  assert.equal(nextActionOverdue({ next_action_on: "2026-11-01", status: "to_process" }, today), true);
+  // The effective status counts: a processed route is done.
   assert.equal(nextActionOverdue({ next_action_on: "2026-11-01", status: "running", effective_status: "done" }, today), false);
 });
 
@@ -138,9 +153,10 @@ test("the order and the done filter use the effective status of a linked route",
   const rows = [
     { ...r("Campagne klaar", "running", null), effective_status: "done" as const },
     { ...r("Campagne loopt", "planned", null), effective_status: "running" as const },
+    { ...r("Campagne gestopt", "running", null), effective_status: "to_process" as const },
   ];
-  assert.deepEqual(visibleRoutes(rows, false).map((x) => x.name), ["Campagne loopt"]);
-  assert.deepEqual(sortRoutes(rows).map((x) => x.name), ["Campagne loopt", "Campagne klaar"]);
+  assert.deepEqual(visibleRoutes(rows, false).map((x) => x.name), ["Campagne gestopt", "Campagne loopt"]);
+  assert.deepEqual(sortRoutes(rows).map((x) => x.name), ["Campagne gestopt", "Campagne loopt", "Campagne klaar"]);
 });
 
 test("a reply waits for you until the company moved on", () => {
@@ -150,4 +166,41 @@ test("a reply waits for you until the company moved on", () => {
   assert.equal(replyWaiting({ repliedAt: "2026-11-20" }, { ...open, pipeline_stage: "interested" }), false);
   assert.equal(replyWaiting({ repliedAt: "2026-11-20" }, { ...open, lead_status: "nee_geen_interesse" }), false);
   assert.equal(replyWaiting({ repliedAt: "2026-11-20" }, { ...open, bucket: "parked" }), false);
+});
+
+test("route types: built in or your own, a short value", () => {
+  assert.ok(ROUTE_TYPES.includes("instantly") && ROUTE_TYPES.includes("max_numbers") && ROUTE_TYPES.includes("sequence"));
+  assert.deepEqual(routePatchSchema.parse({ route_type: "max_call" }), { route_type: "max_call" });
+  assert.deepEqual(routePatchSchema.parse({ route_type: "partner_intro" }), { route_type: "partner_intro" });
+  assert.deepEqual(routePatchSchema.parse({ route_type: null }), { route_type: null });
+  assert.equal(routePatchSchema.safeParse({ route_type: "Max bellen" }).success, false);
+  assert.equal(routePatchSchema.safeParse({ route_type: "x".repeat(41) }).success, false);
+  // The old channel is gone.
+  assert.equal("channel" in routePatchSchema.parse({ channel: "mail" }), false);
+});
+
+test("the label of a route type: from the list, built in, or the value", () => {
+  assert.equal(routeTypeLabel("instantly"), "Instantly (mail)");
+  assert.equal(routeTypeLabel("instantly", [{ value: "instantly", label: "Mail via Instantly" }]), "Mail via Instantly");
+  assert.equal(routeTypeLabel("partner_intro", [{ value: "partner_intro", label: "Partner intro" }]), "Partner intro");
+  assert.equal(routeTypeLabel("partner_intro"), "partner_intro");
+  assert.equal(routeTypeLabel(null), "");
+});
+
+test("only a route without a link that is not done takes companies of its own", () => {
+  const open = { campaign_id: null, sequence_id: null, view_id: null, finished_at: null };
+  assert.equal(routeTakesCompanies(open), true);
+  assert.equal(routeTakesCompanies({ ...open, campaign_id: A }), false);
+  assert.equal(routeTakesCompanies({ ...open, view_id: C }), false);
+  assert.equal(routeTakesCompanies({ ...open, finished_at: "2026-11-30T06:30:00Z" }), false);
+  assert.equal(routeCanProcess({ finished_at: null }), true);
+  assert.equal(routeCanProcess({ finished_at: "2026-11-30T06:30:00Z" }), false);
+});
+
+test("pasted companies: domains, URLs and mail addresses become unique keys", () => {
+  assert.deepEqual(
+    parseCompanyLines("https://www.Example.nl/jobs?x=1\nmailto:jan@example.nl, acme.com; \n\tWWW.acme.com\nfoo@bar.io"),
+    ["example.nl", "acme.com", "bar.io"],
+  );
+  assert.deepEqual(parseCompanyLines("  \n , ;"), []);
 });

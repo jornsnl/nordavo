@@ -341,7 +341,8 @@ declare
   v_company public.companies;
   v_id uuid;
   v_why text;
-  v_actor uuid := coalesce(p_actor, (select auth.uid()));
+  -- p_actor counts only for the secret key (Claude, the jobs), as in sales_actor().
+  v_actor uuid := case when coalesce((select auth.role()), '') = 'service_role' then p_actor else (select auth.uid()) end;
   v_added integer := 0;
   v_skipped jsonb := '[]';
 begin
@@ -419,7 +420,8 @@ set search_path = ''
 as $$
 declare
   v_route public.sales_routes;
-  v_actor uuid := coalesce(p_actor, (select auth.uid()));
+  -- p_actor counts only for the secret key (Claude, the jobs), as in sales_actor().
+  v_actor uuid := case when coalesce((select auth.role()), '') = 'service_role' then p_actor else (select auth.uid()) end;
   v_removed uuid[];
 begin
   if coalesce((select auth.role()), '') <> 'service_role' and not public.has_module('sales') then
@@ -776,7 +778,8 @@ set search_path = ''
 as $$
 declare
   v_today date := coalesce(p_today, (now() at time zone 'Europe/Amsterdam')::date);
-  v_actor uuid := coalesce(p_actor, (select auth.uid()));
+  -- p_actor counts only for the secret key (Claude, the jobs), as in sales_actor().
+  v_actor uuid := case when coalesce((select auth.role()), '') = 'service_role' then p_actor else (select auth.uid()) end;
   v_route public.sales_routes;
   v_next public.sales_routes;
   v_next_campaign public.campaigns;

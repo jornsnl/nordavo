@@ -191,7 +191,7 @@ export function registerSalesTools(server: McpServer, ctx: McpToolContext) {
   registerPartnerTools(server, ctx);
   // Signals, check_outreach and the contact order (leadregels, 20 November 2026).
   registerLeadregelsTools(server, ctx);
-  // Running routes, the hand kept overview (27 November 2026, deel B).
+  // Routes: Sequences and Running routes in one place (30 November 2026).
   registerRoutesTools(server, ctx);
 }
 
@@ -220,7 +220,7 @@ function registerSalesReadTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Companies (sales)",
       description:
-        "List sales companies (leads) with lead status (and recontact_from: the date a cooled down, nee_geen_interesse or nu_niet company may be approached again), pipeline stage, ICP verdict (GO, NO_GO with its reason in icp_reason, or empty: not judged yet), segment (A or B), score (icp_score, 0 to 100: segment base plus active signals), category, owner and next action. Pinned first, then by score, highest first. Filter on lead_status, pipeline_stage (or in_pipeline), icp (or icp_empty for not judged yet), segment, score_group or min_score, category, own_contact, text (name or domain) and has_phone (a contact or the company has a phone number). own_contact true means we have contact with this company ourselves (pipeline, partner, network, client): never put such a company in a cold campaign, on a call list or in a list you build; filter own_contact false for outreach lists. Every company comes back with occupied_by (call: on a call list or with a caller; mail_campaign or linkedin_campaign: in a running campaign; sequence: in a portal sequence; null: in none of these), occupied_label (the caller, call list, campaign or sequence) and occupied_since. free true gives only the companies that are nowhere in: bucket incoming or free and no running call list, campaign or sequence (pipeline, parked and no go are not free). Use free true and own_contact false to build an outreach list, then still run check_outreach.",
+        "List sales companies (leads) with lead status (and recontact_from: the date a cooled down, nee_geen_interesse or nu_niet company may be approached again), pipeline stage, ICP verdict (GO, NO_GO with its reason in icp_reason, or empty: not judged yet), segment (A or B), score (icp_score, 0 to 100: segment base plus active signals), category, owner and next action. Pinned first, then by score, highest first. Filter on lead_status, pipeline_stage (or in_pipeline), icp (or icp_empty for not judged yet), segment, score_group or min_score, category, own_contact, text (name or domain) and has_phone (a contact or the company has a phone number). own_contact true means we have contact with this company ourselves (pipeline, partner, network, client): never put such a company in a cold campaign, on a call list or in a list you build; filter own_contact false for outreach lists. Every company comes back with occupied_by (call: on a call list or with a caller; mail_campaign or linkedin_campaign: in a running campaign; sequence: in a portal sequence; route: in an open route of its own, for example at Max or in an Excel file; null: in none of these), occupied_label (the caller, call list, campaign, sequence or route) and occupied_since. free true gives only the companies that are nowhere in: bucket incoming or free and no running call list, campaign, sequence or open route (pipeline, parked and no go are not free). Use free true and own_contact false to build an outreach list, then still run check_outreach.",
       inputSchema: {
         lead_status: z.array(leadStatus).max(9).optional().describe("One or more lead statuses."),
         pipeline_stage: z.array(pipelineStage).max(11).optional().describe("One or more pipeline stages."),
@@ -329,7 +329,7 @@ function registerSalesReadTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Company (sales)",
       description:
-        "One sales company with lead status (recontact_from: when it may be approached again), pipeline stage, ICP verdict and reason, segment, score with its breakdown (score.parts), category, opening line, talking points, red flags, general number, owner, partner, next action, its contacts (role main, backup (reserve) or extra, tier, status, primary, LinkedIn link and member id), vacancies and other signals (link, text, date online, days open, closed), possible duplicate companies, the last activities, meetings, sequences and notes, and where it is now: occupied_by (call, mail_campaign, linkedin_campaign, sequence or null), occupied_label (caller, call list, campaign or sequence), occupied_since and free. Use list_companies or search to find ids.",
+        "One sales company with lead status (recontact_from: when it may be approached again), pipeline stage, ICP verdict and reason, segment, score with its breakdown (score.parts), category, opening line, talking points, red flags, general number, owner, partner, next action, its contacts (role main, backup (reserve) or extra, tier, status, primary, LinkedIn link and member id), vacancies and other signals (link, text, date online, days open, closed), possible duplicate companies, the last activities, meetings, sequences and notes, and where it is now: occupied_by (call, mail_campaign, linkedin_campaign, sequence, route or null), occupied_label (caller, call list, campaign, sequence or route), occupied_since and free. Use list_companies or search to find ids.",
       inputSchema: { id: idSchema },
       annotations: READ_ONLY,
     },
@@ -912,7 +912,7 @@ export const companyFieldsSchema = z
     lead_status: leadStatus
       .optional()
       .describe(
-        "new, enrich, ready, in_sequence, cooled_down, nee_geen_interesse (no or no interest: three months, give declined_channel), nu_niet (not now: until recontact_from, default three months), no_go or do_not_contact (final: only an admin turns it back).",
+        "new, enrich, ready, in_sequence (shown as In outreach), cooled_down, nee_geen_interesse (no or no interest: three months, give declined_channel), nu_niet (not now: until recontact_from, default three months), no_go or do_not_contact (final: only an admin turns it back).",
       ),
     recontact_from: dateSchema.optional().describe("With nee_geen_interesse, nu_niet or cooled_down: the day the company may be approached again."),
     declined_channel: z.enum(["bellen", "mail", "linkedin"]).optional().describe("With nee_geen_interesse: the channel where they said no."),
@@ -1671,7 +1671,7 @@ function registerSalesWriteTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Start sequence",
       description:
-        "Start an active sequence for one or more companies. Every step becomes a task on its day; the company goes to In sequence. Refused when a mail or LinkedIn text is not approved, or for companies that may not be contacted. contact_id only with one company (default: the primary contact).",
+        "Start an active sequence for one or more companies. Every step becomes a task on its day; the company goes to In outreach (lead status in_sequence). Refused when a mail or LinkedIn text is not approved, or for companies that may not be contacted. contact_id only with one company (default: the primary contact).",
       inputSchema: {
         sequence_id: idSchema,
         company_ids: z.array(idSchema).min(1).max(50),

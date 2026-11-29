@@ -109,7 +109,7 @@ function registerRead(server: McpServer, ctx: McpToolContext) {
     {
       title: "Where leads are (occupancy)",
       description:
-        "Per company: its bucket (incoming, find_number, call, mail_campaign, linkedin_campaign, sequence, pipeline, parked, no_go, free), whether it is free, and every campaign, call list or sequence it is or was in with channel, since, until and replied. Check this before putting a lead in a campaign.",
+        "Per company: its bucket (incoming, find_number, call, mail_campaign, linkedin_campaign, sequence, pipeline, parked, no_go, free), whether it is free, and every campaign, call list, sequence or route it is or was in, with kind (campaign, sequence, call_list, caller or route: a route of its own without a link, whose channel is its route type), channel, since, until, status and replied. A company in an open route is not free. Check this before putting a lead in a campaign.",
       inputSchema: { company_ids: z.array(idSchema).min(1).max(200) },
       annotations: READ_ONLY,
     },
@@ -125,7 +125,8 @@ function registerRead(server: McpServer, ctx: McpToolContext) {
           return {
             ...c,
             free: (c.bucket === "incoming" || c.bucket === "free") && !list.some((o) => o.active),
-            occupancy: list.map((o) => ({ ...o, text: occupancyText(o) })),
+            // A route of its own has its route type as channel: shown as "Route: <name>".
+            occupancy: list.map((o) => ({ ...o, text: occupancyText(o.kind === "route" ? { ...o, channel: "Route" } : o) })),
           };
         }),
       });
