@@ -17,7 +17,7 @@ import { campaignStatusFor, fetchCampaignLeads, hasInstantly, listCampaigns } fr
  */
 export const instantlyCampaigns = defineJob({
   name: "s8-instantly-campaigns",
-  description: "Campaigns in Instantly with their leads and replies, into Sequences, Campaigns",
+  description: "Campaigns in Instantly with their leads and replies, into the portal; each campaign has its own route on Routes",
   run: async (ctx) => {
     if (!hasInstantly()) throw new Error("INSTANTLY_API_KEY is missing. Set the Instantly API key in the environment.");
     const db = ctx.db;

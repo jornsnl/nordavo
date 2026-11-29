@@ -31,7 +31,7 @@ Supabase is de enige bron van waarheid voor alle prospectdata. Geplande jobs hal
 | Sales, Pipeline | De acht fases van Interested tot Won en Lost |
 | Sales, Calls en Call lists | Het belscherm en de bellijsten (opgeslagen weergaven) voor het team en externe bellers |
 | Sales, Meetings | Het meetingregister met goedkeuren en tarieven |
-| Sales, Sequences | Stappen over mail, LinkedIn en bellen; concepten van Claude goedkeuren; starten voor bedrijven. Vervangt Campagnes |
+| Sales, Routes | Sequences: stappen over mail, LinkedIn en bellen; concepten van Claude goedkeuren; starten voor bedrijven. Elke sequence en campagne is een route op Routes (de pagina van een sequence opent via *Linked to*) |
 | Sales, Partners | Partners die leads aanbrengen, met contactmomenten en hun leads |
 | Sales, Rapport | Het weekrapport: calls, bereikt, mails, replies, meetings, pipeline en per beller, plus afspraken per signaal, segment en kanaal, en doorlooptijd per vacature |
 | Werving, Vacatures | Vacature uitlezen (T1), matchen in de pool (T2), zoekopdracht (T3), anoniem profiel (T4), goedkeuren en versturen (T5), doorlooptijd (T6) |

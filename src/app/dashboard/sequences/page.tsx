@@ -34,10 +34,17 @@ function approvalText(s: SequenceListItem) {
 export default function Page({ searchParams }: PageProps<"/dashboard/sequences">) {
   return (
     <>
+      <p className="mb-4 rounded-xl border border-border bg-surface px-4 py-2 text-sm text-muted">
+        Everything is on{" "}
+        <Link href="/dashboard/routes" className="font-semibold text-brand-600 hover:text-brand-800">
+          Routes
+        </Link>
+        : every campaign and sequence has its own route there.
+      </p>
       <PageHeader
         eyebrow="Sales"
         title="Sequences"
-        description="Portal sequences: steps over mail, LinkedIn and calls, each on its own day. Claude writes concept texts, you approve them; only approved text is used. Start a sequence for companies from here or let Claude do it. The campaigns in Instantly and Seleqt are under Campaigns; everything that runs is under Routes."
+        description="Portal sequences: steps over mail, LinkedIn and calls, each on its own day. Claude writes concept texts, you approve them; only approved text is used. Start a sequence for companies from here or let Claude do it."
       />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-8">

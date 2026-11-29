@@ -18,7 +18,7 @@ export default function Page() {
       <PageHeader
         eyebrow="Sales"
         title="Routes"
-        description="Everything that runs in outreach, one batch of companies per route: a mail campaign in Instantly, LinkedIn in Seleqt, calling yourself, at Max for numbers or calls, an Excel file. Open a route to see or add its companies. When a route ends it waits on To process: mark it as processed when the whole batch is handled, only then its companies move on."
+        description="Everything that runs in outreach, one batch of companies per route: a mail campaign in Instantly, LinkedIn in Seleqt, calling yourself, at Max for numbers or calls, an Excel file. Every campaign and every sequence has its own route here, with a link to its page. Open a route to see or add its companies. When a route ends it waits on To process: mark it as processed when the whole batch is handled, until then its companies stay occupied, only then they move on."
       />
       <Suspense fallback={<ListSkeleton rows={6} />}>
         <Routes />

@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type FormEvent, type TextareaHTMLAttributes } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bot, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { addRouteAction, deleteRouteAction, updateRouteAction } from "@/app/dashboard/routes/actions";
@@ -28,12 +29,15 @@ import {
   type RouteStatus,
 } from "@/lib/sales/routes";
 
-// Routes: everything that runs in outreach, one table edited in place. Text,
+// Routes: everything that runs in outreach, one table edited in place (the
+// one place: no tabs, every campaign and sequence gets its own route). Text,
 // number and date cells save when you leave them, the selects at once. Each
 // route has a type (Settings, Sales lists, Route types). A route linked to a
 // campaign, sequence or call list (admins only) takes its companies and
-// counts from the link and, for a campaign, its status; any other route has
-// companies of its own (pasted in the open panel) or a number by hand.
+// counts from the link and, for a campaign, its status, and links to its
+// page; until members are registered for the link it shows a number by
+// hand. Any other route has companies of its own (pasted in the open panel)
+// or a number by hand.
 // When a route ends it waits on To process; Mark as processed is the only
 // way to Done. The arrow by the name opens the whole route at full width:
 // the long notes, its companies and the processing. Rows Claude added or
@@ -103,7 +107,7 @@ export function RoutesTable({
   }, [router]);
 
   const shown = useMemo(
-    () => sortRoutes(rows.filter((r) => showDone || r.effective_status !== "done" || kept.has(r.id))),
+    () => doneNewestFirst(sortRoutes(rows.filter((r) => showDone || r.effective_status !== "done" || kept.has(r.id)))),
     [rows, showDone, kept],
   );
   const doneCount = rows.filter((r) => r.effective_status === "done").length;
@@ -419,7 +423,11 @@ function RouteRow({
               inputMode="numeric"
               min={0}
               aria-label="Number of companies, by hand"
-              title="By hand: this route has no link and no companies of its own yet. Add them in the open panel."
+              title={
+                row.link_kind
+                  ? "By hand: no members are registered for the link yet. The number from the link replaces it once they are."
+                  : "By hand: this route has no link and no companies of its own yet. Add them in the open panel."
+              }
               defaultValue={row.company_count ?? ""}
               onBlur={(e) => {
                 const raw = e.target.value.trim();
@@ -635,10 +643,17 @@ function LinkCell({
   onSave: (patch: Partial<RouteFields>) => void;
 }) {
   const label = routeLinkText(row);
+  const href = routeLinkHref(row);
   if (!canLink) {
     return (
       <span className={`block px-2 py-1.5 ${label ? "" : "text-muted"}`} title={label ? undefined : "Only an admin links a route"}>
-        {label ?? "None (by hand)"}
+        {label && href ? (
+          <Link href={href} className="font-medium text-brand-700 hover:text-brand-900 hover:underline">
+            {label}
+          </Link>
+        ) : (
+          (label ?? "None (by hand)")
+        )}
         {row.link_status && <span className="block text-xs text-muted">{row.link_status}</span>}
       </span>
     );
@@ -684,7 +699,16 @@ function LinkCell({
           </optgroup>
         )}
       </select>
-      {row.link_status && <span className="block px-2 text-xs text-muted">{row.link_status}</span>}
+      {(href || row.link_status) && (
+        <span className="flex flex-wrap gap-x-2 px-2 text-xs text-muted">
+          {href && (
+            <Link href={href} className="font-semibold text-brand-600 hover:text-brand-800 hover:underline">
+              {openLinkText(row)}
+            </Link>
+          )}
+          {row.link_status && <span>{row.link_status}</span>}
+        </span>
+      )}
     </>
   );
 }
@@ -765,6 +789,7 @@ function RouteDetails({
 }) {
   const result = row.finish_result;
   const linkText = routeLinkText(row);
+  const linkHref = routeLinkHref(row);
   const status = row.effective_status;
   const openReplies = row.open_reply_count ?? 0;
   return (
@@ -774,12 +799,21 @@ function RouteDetails({
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-semibold text-ink">{row.name}</span>
             {status && <Badge tone={statusTone[status]}>{routeStatusLabels[status]}</Badge>}
-            <span className="text-muted">{linkText ?? "No link: its own companies, or a number by hand"}</span>
+            {linkText && linkHref ? (
+              <Link href={linkHref} className="font-medium text-brand-700 hover:text-brand-900 hover:underline">
+                {linkText}
+              </Link>
+            ) : (
+              <span className="text-muted">{linkText ?? "No link: its own companies, or a number by hand"}</span>
+            )}
             {!row.counted_by_hand && (
               <span className="text-muted">
                 · {row.company_total} {row.company_total === 1 ? "company" : "companies"}
                 {row.running_count !== null ? `, ${row.running_count} running` : ""}, {row.reply_count ?? 0} replied
               </span>
+            )}
+            {row.counted_by_hand && row.link_kind && (
+              <span className="text-muted">· {row.company_count ?? 0} by hand: no members registered for the link yet</span>
             )}
             {openReplies > 0 && <Badge tone="warning">{openReplies === 1 ? "1 open reply" : `${openReplies} open replies`}</Badge>}
           </div>
@@ -823,4 +857,31 @@ function RouteDetails({
       </td>
     </tr>
   );
+}
+
+/** Where the link of a route opens: the campaign, the sequence, or the call list in the contacts table. */
+function routeLinkHref(row: Pick<RouteOverviewRow, "campaign_id" | "sequence_id" | "view_id">): string | null {
+  if (row.campaign_id) return `/dashboard/sequences/campaigns/${row.campaign_id}`;
+  if (row.sequence_id) return `/dashboard/sequences/${row.sequence_id}`;
+  if (row.view_id) return `/dashboard/contacts?view=${row.view_id}`;
+  return null;
+}
+
+function openLinkText(row: Pick<RouteOverviewRow, "campaign_id" | "sequence_id">): string {
+  if (row.campaign_id) return "Open the campaign";
+  if (row.sequence_id) return "Open the sequence";
+  return "Open the call list";
+}
+
+/**
+ * Done routes (old finished campaigns and sequences become done routes too)
+ * last, the most recently processed first; the rest keeps the order of
+ * sortRoutes.
+ */
+function doneNewestFirst(rows: RouteOverviewRow[]): RouteOverviewRow[] {
+  const open = rows.filter((r) => r.effective_status !== "done");
+  const done = rows
+    .filter((r) => r.effective_status === "done")
+    .sort((a, b) => (b.finished_at ?? b.ends_on ?? "").localeCompare(a.finished_at ?? a.ends_on ?? ""));
+  return [...open, ...done];
 }

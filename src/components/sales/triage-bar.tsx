@@ -153,7 +153,7 @@ export function TriageBar({
                   ))}
                 </select>
                 {options && campaigns.length === 0 && (
-                  <span className="block text-xs text-muted">No running campaigns on this channel. Add one under Sequences, Campaigns.</span>
+                  <span className="block text-xs text-muted">No running campaigns on this channel. Let Claude create one; every campaign gets its own route on Routes.</span>
                 )}
               </label>
             )}

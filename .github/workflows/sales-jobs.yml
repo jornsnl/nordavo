@@ -1,14 +1,15 @@
 name: Sales jobs
 
-# Running routes (docs/sales.md, Lopende routes). Calls the running app, so
-# the app's own environment (SUPABASE_SECRET_KEY) is used and nothing is
-# installed here.
+# Routes (docs/sales.md, Routes). Calls the running app, so the app's own
+# environment (SUPABASE_SECRET_KEY) is used and nothing is installed here.
 #
 #   sales-routes-finish  daily at 06:30 Europe/Amsterdam (the guard keeps the
-#                        right UTC hour across summer and winter time): linked
-#                        routes whose end date passed or whose campaign
-#                        finished end, their leads without a reply get the
-#                        choice of the route. A second run does nothing.
+#                        right UTC hour across summer and winter time): routes
+#                        whose end date passed or whose campaign finished are
+#                        stopped once and put on To process. Nothing moves:
+#                        the companies stay occupied until a person marks the
+#                        route processed, only then they get the choice of the
+#                        route (After the end). A second run does nothing.
 on:
   schedule:
     - cron: "30 4,5 * * *"

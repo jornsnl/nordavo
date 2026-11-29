@@ -12,7 +12,7 @@ Het interne portaal van [Nordavo](https://nordavo.nl): de brug tussen Nederlands
 | Pipeline | `/dashboard/pipeline` | Warme leads in 9 fases (Contact tot Won) plus Lost en Parked, als bord of tabel met open vacatures per bedrijf; vacature, profielen, gesprekken en won volgen uit de werving |
 | Calls en Call lists | `/dashboard/calls`, `/dashboard/call-lists` | Belscherm met alle info en de uitkomstknoppen; bellijsten openzetten voor bellers. Externe bellers werken op `/caller`. Zie [docs/calls.md](docs/calls.md) |
 | Meetings | `/dashboard/meetings` | Afsprakenregister met goedkeuren, vergoedingen en maandoverzicht per beller |
-| Routes | `/dashboard/routes`, `/dashboard/sequences/campaigns`, `/dashboard/sequences` | Sequences en Running routes samen: elke batch bedrijven op één plek (Instantly, Seleqt, zelf bellen, Max, Excel, een sequence), met tabbladen Routes, Campaigns en Sequences. Een afgelopen route wacht op verwerken. Zie [docs/sales.md](docs/sales.md#routes) |
+| Routes | `/dashboard/routes` | De enige plek voor outreach: elke batch bedrijven (Instantly, Seleqt, zelf bellen, Max, Excel, een sequence). Elke campagne en sequence krijgt vanzelf een route met een link naar zijn pagina; geen tabbladen. Een afgelopen route wacht op verwerken en houdt zijn bedrijven bezet tot hij verwerkt is. Zie [docs/sales.md](docs/sales.md#routes) |
 | Partners | `/dashboard/partners` | Partners die leads aanbrengen |
 | Klanten | `/dashboard/clients` | Bedrijven, contactpersonen, hun vacatures en plaatsingen |
 | Vacatures | `/dashboard/vacancies` | Functieprofielen met dagen open en pipeline-samenvatting |

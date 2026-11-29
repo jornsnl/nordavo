@@ -19,11 +19,12 @@ const workPages: PageEntry[] = [
   { label: "Work settings", href: "/work/settings", section: "Work", keywords: ["time zone", "mails", "api token", "notifications"] },
 ];
 
-/** Pages that are tabs of a menu item, not in the menu themselves: Campaigns and Sequences are tabs of Routes. */
-const tabPages: PageEntry[] = [
-  { label: "Campaigns", href: "/dashboard/sequences/campaigns", section: "Sales", keywords: ["campagnes", "instantly", "seleqt", "mail", "linkedin"] },
-  { label: "Sequences", href: "/dashboard/sequences", section: "Sales", keywords: ["sequence", "stappen", "steps"] },
-];
+/**
+ * Pages that are not in the menu themselves but should be found. None now:
+ * campaigns and sequences are routes on Routes (no tabs, 30 November 2026);
+ * their old list pages are only reachable by URL.
+ */
+const tabPages: PageEntry[] = [];
 
 /** Words people use for a menu item, by href. */
 const keywords: Record<string, string[]> = {
@@ -36,7 +37,23 @@ const keywords: Record<string, string[]> = {
   "/dashboard/calls": ["bellen", "call"],
   "/dashboard/call-lists": ["bellijsten"],
   "/dashboard/meetings": ["afspraken", "appointments"],
-  "/dashboard/routes": ["running routes", "lopende routes", "outreach", "overzicht routes", "instantly", "seleqt", "max", "verwerken"],
+  "/dashboard/routes": [
+    "running routes",
+    "lopende routes",
+    "outreach",
+    "overzicht routes",
+    "campaigns",
+    "campagnes",
+    "sequences",
+    "sequence",
+    "instantly",
+    "seleqt",
+    "max",
+    "mail",
+    "linkedin",
+    "verwerken",
+    "to process",
+  ],
   "/dashboard/report": ["rapport", "stats", "numbers"],
   "/dashboard/clients": ["klanten", "customers"],
   "/dashboard/vacancies": ["vacatures", "jobs"],

@@ -15,6 +15,13 @@ export const metadata: Metadata = {
 export default function Page({ searchParams }: PageProps<"/dashboard/sequences/campaigns">) {
   return (
     <>
+      <p className="mb-4 rounded-xl border border-border bg-surface px-4 py-2 text-sm text-muted">
+        Everything is on{" "}
+        <Link href="/dashboard/routes" className="font-semibold text-brand-600 hover:text-brand-800">
+          Routes
+        </Link>
+        : every campaign and sequence has its own route there.
+      </p>
       <PageHeader
         eyebrow="Sales, Routes"
         title="Campaigns"

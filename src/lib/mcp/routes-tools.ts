@@ -252,7 +252,7 @@ export function registerRoutesTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Add a route",
       description:
-        "Adds a route to Sales, Routes. Only name is required; every other field may stay empty. Give a route_type (built in or one from Settings, Sales lists). Link it to at most one campaign (campaign_id), sequence (sequence_id) or call list (view_id) so the companies, counts and end follow the link; without a link add its companies with add_route_companies. after_end (default cooled_down) and next_route_id say what the companies without a reply get when the route is processed. Changes nothing else now. Only when the user or a scheduled task asked for it.",
+        "Adds a route to Sales, Routes. Every campaign (upsert_campaign) and every sequence gets its own route automatically, so never add a route for a campaign or sequence: use update_route on its route (list_routes, link campaign_id). Only name is required; every other field may stay empty. Give a route_type (built in or one from Settings, Sales lists). Link it to at most one campaign (campaign_id), sequence (sequence_id) or call list (view_id) so the companies, counts and end follow the link; without a link add its companies with add_route_companies. after_end (default cooled_down) and next_route_id say what the companies without a reply get when the route is processed. Changes nothing else now. Only when the user or a scheduled task asked for it.",
       inputSchema: {
         name: routeFieldSchemas.name.describe("Name of the route, free text."),
         ...writable,
