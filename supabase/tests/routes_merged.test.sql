@@ -82,12 +82,16 @@ insert into public.companies (id, name, domain, lead_status) values
 insert into public.companies (id, name, domain, lead_status, own_contact, own_contact_reason) values
   ('00000000-0000-0000-0000-00000083c005', 'RM Eigen', 'rm-eigen-83.nl', 'ready', true, 'Netwerk');
 
--- Linked routes: a campaign, a sequence, a call list, and the LinkedIn route that receives.
-insert into public.sales_routes (id, name, campaign_id) values
-  ('00000000-0000-0000-0000-00000083b003', 'RM Mail', '00000000-0000-0000-0000-00000083d003'),
-  ('00000000-0000-0000-0000-00000083b006', 'RM LinkedIn', '00000000-0000-0000-0000-00000083d002');
-insert into public.sales_routes (id, name, sequence_id) values
-  ('00000000-0000-0000-0000-00000083b004', 'RM Sequence', '00000000-0000-0000-0000-00000083e001');
+-- Linked routes: every campaign and sequence got its own route
+-- (20261130010000_routes_everything.sql). The test gives the routes of the
+-- campaign, the sequence and the LinkedIn campaign that receives a known id
+-- and a short name; the call list route is added by hand.
+select pg_temp.check((select count(*) from public.sales_routes where campaign_id in ('00000000-0000-0000-0000-00000083d001',
+  '00000000-0000-0000-0000-00000083d002', '00000000-0000-0000-0000-00000083d003')) = 3
+  and (select count(*) from public.sales_routes where sequence_id = '00000000-0000-0000-0000-00000083e001') = 1, 'one route per campaign and sequence');
+update public.sales_routes set id = '00000000-0000-0000-0000-00000083b003', name = 'RM Mail' where campaign_id = '00000000-0000-0000-0000-00000083d003';
+update public.sales_routes set id = '00000000-0000-0000-0000-00000083b006', name = 'RM LinkedIn' where campaign_id = '00000000-0000-0000-0000-00000083d002';
+update public.sales_routes set id = '00000000-0000-0000-0000-00000083b004', name = 'RM Sequence' where sequence_id = '00000000-0000-0000-0000-00000083e001';
 insert into public.sales_routes (id, name, view_id) values
   ('00000000-0000-0000-0000-00000083b005', 'RM Bellen', '00000000-0000-0000-0000-00000083f001');
 
@@ -328,10 +332,10 @@ set local role service_role;
 -- The campaign of RM Mail finishes; RM Max nummers passed its end date; RM Later ends today.
 update public.campaigns set status = 'finished' where id = '00000000-0000-0000-0000-00000083d003';
 select set_config('test.run', public.sales_finish_routes(pg_temp.today())::text, true);
-select pg_temp.check((current_setting('test.run')::jsonb ->> 'stopped')::int = 2
-  and current_setting('test.run')::jsonb -> 'errors' = '[]'::jsonb, 'two routes stop, no errors');
-select pg_temp.check((select array_agg(x ->> 'name' order by x ->> 'name') from jsonb_array_elements(current_setting('test.run')::jsonb -> 'routes') x)
-  = array['RM Mail', 'RM Max nummers'], 'the unlinked route and the finished campaign stop');
+select pg_temp.check(current_setting('test.run')::jsonb -> 'errors' = '[]'::jsonb, 'the run has no errors');
+select pg_temp.check((select array_agg(x ->> 'name' order by x ->> 'name') from jsonb_array_elements(current_setting('test.run')::jsonb -> 'routes') x
+  where x ->> 'name' like 'RM %' or x ->> 'name' like '%· RM %')
+  = array['RM Mail', 'RM Max nummers'], 'of the routes here only the unlinked route and the finished campaign stop');
 select pg_temp.check(exists (select 1 from jsonb_array_elements(current_setting('test.run')::jsonb -> 'routes') x
   where x ->> 'name' = 'RM Max nummers' and (x ->> 'companies')::int = 4 and (x ->> 'open_replies')::int = 1), 'the run reports counts');
 

@@ -168,11 +168,16 @@ select set_config('request.jwt.claims', '{"role": "service_role"}', true);
 set local role service_role;
 
 -- A sequence route that goes on to the route of campaign B.
-insert into public.sales_routes (id, name, campaign_id, created_source, updated_source) values
-  ('00000000-0000-0000-0000-0000000082b3', 'Mail B', '00000000-0000-0000-0000-0000000082d2', 'claude', 'claude');
-insert into public.sales_routes (id, name, sequence_id, ends_on, after_end, next_route_id) values
-  ('00000000-0000-0000-0000-0000000082b2', 'Sequence', '00000000-0000-0000-0000-0000000082e1', pg_temp.today() - 1,
-   'next_route', '00000000-0000-0000-0000-0000000082b3');
+-- Every campaign and sequence has its own route already
+-- (20261130010000_routes_everything.sql); the test gives those a known id and
+-- a short name, and sets their end and the choice after it, as Claude would.
+select pg_temp.check((select count(*) from public.sales_routes where campaign_id = '00000000-0000-0000-0000-0000000082d1') = 2,
+  'campaign A: its own route and the hand route the admin linked');
+update public.sales_routes set id = '00000000-0000-0000-0000-0000000082b3', name = 'Mail B', updated_source = 'claude'
+where campaign_id = '00000000-0000-0000-0000-0000000082d2';
+update public.sales_routes set id = '00000000-0000-0000-0000-0000000082b2', name = 'Sequence', ends_on = pg_temp.today() - 1,
+  after_end = 'next_route', next_route_id = '00000000-0000-0000-0000-0000000082b3'
+where sequence_id = '00000000-0000-0000-0000-0000000082e1';
 select pg_temp.check(route_type = 'sequence', 'the type follows the sequence')
 from public.sales_routes where id = '00000000-0000-0000-0000-0000000082b2';
 select public.sales_start_sequence('00000000-0000-0000-0000-0000000082e1', '00000000-0000-0000-0000-0000000082c4', null, null, 'claude', '00000000-0000-0000-0000-0000000082a1');
@@ -187,8 +192,8 @@ select pg_temp.check(o.link_kind = 'call_list' and o.lead_count = 1 and o.runnin
 from public.sales_routes_overview o where o.id = '00000000-0000-0000-0000-0000000082b4';
 
 -- A LinkedIn route without end date whose campaign finishes: free.
-insert into public.sales_routes (id, name, campaign_id, after_end) values
-  ('00000000-0000-0000-0000-0000000082b5', 'LinkedIn C', '00000000-0000-0000-0000-0000000082d3', 'free');
+update public.sales_routes set id = '00000000-0000-0000-0000-0000000082b5', name = 'LinkedIn C', after_end = 'free'
+where campaign_id = '00000000-0000-0000-0000-0000000082d3';
 select pg_temp.check(route_type = 'seleqt', 'the type follows the Seleqt campaign')
 from public.sales_routes where id = '00000000-0000-0000-0000-0000000082b5';
 select public.sales_triage(array['00000000-0000-0000-0000-0000000082c6']::uuid[], 'linkedin_campaign',
@@ -199,9 +204,9 @@ select pg_temp.check(o.effective_status = 'to_process', 'a finished campaign: th
 from public.sales_routes_overview o where o.id = '00000000-0000-0000-0000-0000000082b5';
 
 -- A mail route that goes on to Mail A, which will be done by then: the fallback.
-insert into public.sales_routes (id, name, campaign_id, ends_on, after_end, next_route_id) values
-  ('00000000-0000-0000-0000-0000000082b6', 'Mail D', '00000000-0000-0000-0000-0000000082d4', pg_temp.today() - 1,
-   'next_route', '00000000-0000-0000-0000-0000000082b1');
+update public.sales_routes set id = '00000000-0000-0000-0000-0000000082b6', name = 'Mail D', ends_on = pg_temp.today() - 1,
+  after_end = 'next_route', next_route_id = '00000000-0000-0000-0000-0000000082b1'
+where campaign_id = '00000000-0000-0000-0000-0000000082d4';
 select public.sales_triage(array['00000000-0000-0000-0000-0000000082c7']::uuid[], 'mail_campaign',
   '{"campaign_id": "00000000-0000-0000-0000-0000000082d4"}', 'claude', '00000000-0000-0000-0000-0000000082a1');
 
@@ -209,9 +214,14 @@ select public.sales_triage(array['00000000-0000-0000-0000-0000000082c7']::uuid[]
 -- The daily run: it only stops
 -- ---------------------------------------------------------------------------
 select set_config('test.run', public.sales_finish_routes()::text, true);
-select pg_temp.check((current_setting('test.run')::jsonb ->> 'stopped')::int = 6
-  and jsonb_array_length(current_setting('test.run')::jsonb -> 'routes') = 6
-  and current_setting('test.run')::jsonb -> 'errors' = '[]'::jsonb, 'six routes stop, no errors');
+select pg_temp.check(current_setting('test.run')::jsonb -> 'errors' = '[]'::jsonb, 'the run has no errors');
+select pg_temp.check((select array_agg(x ->> 'id' order by x ->> 'id') from jsonb_array_elements(current_setting('test.run')::jsonb -> 'routes') x
+  where x ->> 'id' like '00000000-0000-0000-0000-0000000082b%')
+  = array['00000000-0000-0000-0000-0000000082b1', '00000000-0000-0000-0000-0000000082b2', '00000000-0000-0000-0000-0000000082b4',
+          '00000000-0000-0000-0000-0000000082b5', '00000000-0000-0000-0000-0000000082b6', '00000000-0000-0000-0000-0000000082b9'],
+  'the six routes here that ended stop');
+select pg_temp.check(stopped_at is null, 'the own route of campaign A runs on (no end date, campaign active)')
+from public.sales_routes where campaign_id = '00000000-0000-0000-0000-0000000082d1' and id <> '00000000-0000-0000-0000-0000000082b1';
 select pg_temp.check(exists (
   select 1 from jsonb_array_elements(current_setting('test.run')::jsonb -> 'routes') x
   where x ->> 'id' = '00000000-0000-0000-0000-0000000082b1' and (x ->> 'companies')::int = 3 and (x ->> 'open_replies')::int = 1
