@@ -51,6 +51,15 @@ export function check<T>(result: { data: T; error: { message: string } | null },
 }
 
 /**
+ * For a query that returns one row or none (maybeSingle): the row, or null
+ * when there is none. check() would turn "none" into [], which counts as found.
+ */
+export function checkOne<T>(result: { data: T | null; error: { message: string } | null }, what: string): T | null {
+  if (result.error) throw new Error(`Could not load ${what}: ${result.error.message}`);
+  return result.data ?? null;
+}
+
+/**
  * Free text to a safe ilike pattern. Characters with a meaning in PostgREST
  * filter strings are dropped, wildcards are escaped. Null when too short.
  */

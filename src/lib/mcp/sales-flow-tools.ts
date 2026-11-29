@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Json } from "@/lib/database.types";
 import { accessError } from "@/lib/mcp/module-scope";
-import { check, fail, idSchema, limitSchema, ok, recordUrl, type McpToolContext } from "@/lib/mcp/shared";
+import { check, checkOne, fail, idSchema, limitSchema, ok, recordUrl, type McpToolContext } from "@/lib/mcp/shared";
 import { effectiveModules } from "@/lib/modules";
 import { isDevDataTitle } from "@/lib/sales/follow";
 import { filterOwnContactMembers, isColdDestination, splitOwnContacts, type SkippedLead } from "@/lib/sales/own-contact";
@@ -82,7 +82,7 @@ function registerRead(server: McpServer, ctx: McpToolContext) {
       annotations: READ_ONLY,
     },
     async ({ id, status }) => {
-      const campaign = check(await db.from("campaigns").select("*").eq("id", id).maybeSingle(), "campaign");
+      const campaign = checkOne(await db.from("campaigns").select("*").eq("id", id).maybeSingle(), "campaign");
       if (!campaign) return fail("Campaign not found.");
       let q = db
         .from("campaign_members")
@@ -239,8 +239,8 @@ function registerWrite(server: McpServer, ctx: McpToolContext) {
       const blocked = guard();
       if (blocked) return blocked;
       let existing: { id: string } | null = null;
-      if (input.id) existing = check(await db.from("campaigns").select("id").eq("id", input.id).maybeSingle(), "campaign");
-      else if (input.external_id) existing = check(await db.from("campaigns").select("id").eq("external_id", input.external_id).maybeSingle(), "campaign");
+      if (input.id) existing = checkOne(await db.from("campaigns").select("id").eq("id", input.id).maybeSingle(), "campaign");
+      else if (input.external_id) existing = checkOne(await db.from("campaigns").select("id").eq("external_id", input.external_id).maybeSingle(), "campaign");
       const row = {
         name: input.name,
         channel: input.channel,
