@@ -19,6 +19,12 @@ const workPages: PageEntry[] = [
   { label: "Work settings", href: "/work/settings", section: "Work", keywords: ["time zone", "mails", "api token", "notifications"] },
 ];
 
+/** Pages that are tabs of a menu item, not in the menu themselves: Campaigns and Sequences are tabs of Routes. */
+const tabPages: PageEntry[] = [
+  { label: "Campaigns", href: "/dashboard/sequences/campaigns", section: "Sales", keywords: ["campagnes", "instantly", "seleqt", "mail", "linkedin"] },
+  { label: "Sequences", href: "/dashboard/sequences", section: "Sales", keywords: ["sequence", "stappen", "steps"] },
+];
+
 /** Words people use for a menu item, by href. */
 const keywords: Record<string, string[]> = {
   "/dashboard": ["dashboard", "home", "overzicht"],
@@ -30,8 +36,7 @@ const keywords: Record<string, string[]> = {
   "/dashboard/calls": ["bellen", "call"],
   "/dashboard/call-lists": ["bellijsten"],
   "/dashboard/meetings": ["afspraken", "appointments"],
-  "/dashboard/sequences": ["campaigns", "mail"],
-  "/dashboard/routes": ["lopende routes", "outreach", "overzicht routes"],
+  "/dashboard/routes": ["running routes", "lopende routes", "outreach", "overzicht routes", "instantly", "seleqt", "max", "verwerken"],
   "/dashboard/report": ["rapport", "stats", "numbers"],
   "/dashboard/clients": ["klanten", "customers"],
   "/dashboard/vacancies": ["vacatures", "jobs"],
@@ -63,8 +68,10 @@ export function pageEntries({
           .map((item) => ({ label: item.label, href: item.href, section: section.label ?? "Portal", keywords: keywords[item.href] })),
       )
     : [];
-  const seen = new Set(portal.map((p) => p.href));
-  return [...portal, ...workPages.filter((p) => !seen.has(p.href))];
+  const inMenu = new Set(portal.map((p) => p.href));
+  const tabs = staff ? tabPages.filter((p) => canSeePath(p.href, modules) && !inMenu.has(p.href)) : [];
+  const seen = new Set([...inMenu, ...tabs.map((p) => p.href)]);
+  return [...portal, ...tabs, ...workPages.filter((p) => !seen.has(p.href))];
 }
 
 /** Pages that match the query, best first. */

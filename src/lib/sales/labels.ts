@@ -22,7 +22,7 @@ export const leadStatuses: Option<LeadStatus>[] = [
   { value: "new", label: "New", tone: "neutral", description: "Net binnen, nog niet beoordeeld." },
   { value: "enrich", label: "Enrich", tone: "warning", description: "GO, er mist een nummer of mailadres." },
   { value: "ready", label: "Ready", tone: "brand", description: "GO met score, wacht op de start van de route." },
-  { value: "in_sequence", label: "In sequence", tone: "accent", description: "Zit nu in een route (campagne, sequence of bellijst)." },
+  { value: "in_sequence", label: "In outreach", tone: "accent", description: "Zit nu in een route (campagne, sequence, bellijst of een route met eigen bedrijven)." },
   {
     value: "cooled_down",
     label: "Cooled down",

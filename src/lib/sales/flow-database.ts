@@ -31,7 +31,8 @@ export type ChoiceListKey =
   | "contact_status"
   | "call_outcome"
   | "reject_reason"
-  | "signal_type";
+  | "signal_type"
+  | "route_type";
 
 export type CampaignMemberRow = {
   id: string;

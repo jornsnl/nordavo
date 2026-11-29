@@ -17,7 +17,6 @@ import {
   ListChecks,
   Phone,
   Radar,
-  Route,
   Waypoints,
   Settings,
   ShieldOff,
@@ -58,8 +57,8 @@ export const navSections: NavSection[] = [
       { label: "Calls", href: "/dashboard/calls", icon: Phone },
       { label: "Call lists", href: "/dashboard/call-lists", icon: ListChecks },
       { label: "Meetings", href: "/dashboard/meetings", icon: CalendarCheck },
-      { label: "Sequences", href: "/dashboard/sequences", icon: Route },
-      { label: "Running routes", href: "/dashboard/routes", icon: Waypoints },
+      // Sequences and Running routes in one place (30 november 2026): Campaigns and Sequences are tabs of Routes.
+      { label: "Routes", href: "/dashboard/routes", icon: Waypoints },
       { label: "Partners", href: "/dashboard/partners", icon: HeartHandshake },
       { label: "Report", href: "/dashboard/report", icon: BarChart3 },
     ],
