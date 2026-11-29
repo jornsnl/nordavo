@@ -1,5 +1,6 @@
 import { defineJob } from "@/lib/gtm/jobs";
 import type { Json } from "@/lib/database.types";
+import { addRegisterResult, emptyRegisterTotals, registerSummary } from "@/lib/sales/campaign-import";
 import { campaignStatusFor, fetchCampaignLeads, hasInstantly, listCampaigns } from "@/lib/integrations/instantly";
 
 /**
@@ -25,7 +26,8 @@ export const instantlyCampaigns = defineJob({
 
     const campaigns = await listCampaigns();
     ctx.countIn(campaigns.length);
-    const totals = { campaigns: 0, added: 0, updated: 0, unknown: 0, refused: 0 };
+    let campaignCount = 0;
+    const totals = emptyRegisterTotals();
 
     for (const c of campaigns) {
       const status = campaignStatusFor(c.status);
@@ -49,7 +51,7 @@ export const instantlyCampaigns = defineJob({
         if (error) throw new Error(error.message);
         id = data.id;
       }
-      totals.campaigns += 1;
+      campaignCount += 1;
 
       const leads = await fetchCampaignLeads(c.id, maxPages);
       for (let i = 0; i < leads.length; i += 500) {
@@ -66,17 +68,13 @@ export const instantlyCampaigns = defineJob({
           p_source: "instantly",
         });
         if (error) throw new Error(`Campaign ${c.name}: ${error.message}`);
-        totals.added += data?.added ?? 0;
-        totals.updated += data?.updated ?? 0;
-        totals.unknown += data?.unknown?.length ?? 0;
-        totals.refused += data?.refused?.length ?? 0;
+        addRegisterResult(totals, data);
       }
       ctx.countOut();
       ctx.log(`${c.name}: ${leads.length} leads.`);
     }
-    Object.assign(ctx.meta, totals);
-    ctx.log(
-      `${totals.campaigns} campaigns, ${totals.added} members added, ${totals.updated} updated, ${totals.unknown} mail addresses unknown, ${totals.refused} already in another campaign.`,
-    );
+    Object.assign(ctx.meta, { campaigns: campaignCount, ...totals });
+    // Companies in a running campaign are in sequence, those that ended without a reply cooled down.
+    ctx.log(`${campaignCount} campaigns: ${registerSummary(totals)}.`);
   },
 });

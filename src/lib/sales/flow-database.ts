@@ -158,6 +158,10 @@ export type RegisterMembersResult = {
   updated: number;
   unknown: string[];
   refused: { company_id: string; reason: string }[];
+  /** Own contacts the database refused (20261129010000_campaign_import_status.sql). */
+  refused_own_contact?: { company_id: string; reason: string }[];
+  /** Companies whose lead status changed: in a running campaign, or ended without a reply. */
+  lead_status?: { in_sequence: number; cooled_down: number };
 };
 
 export type SalesFlowFunctions = {

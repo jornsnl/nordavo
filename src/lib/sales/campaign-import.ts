@@ -96,3 +96,59 @@ export function parseMemberCsv(text: string): { members: ImportedMember[]; skipp
   }
   return { members, skipped };
 }
+
+export type RegisterTotals = {
+  added: number;
+  updated: number;
+  unknown: number;
+  refused: number;
+  refusedOwnContact: number;
+  inSequence: number;
+  cooledDown: number;
+};
+
+export const emptyRegisterTotals = (): RegisterTotals => ({
+  added: 0,
+  updated: 0,
+  unknown: 0,
+  refused: 0,
+  refusedOwnContact: 0,
+  inSequence: 0,
+  cooledDown: 0,
+});
+
+type RegisterResult = {
+  added?: number;
+  updated?: number;
+  unknown?: unknown[];
+  refused?: unknown[];
+  refused_own_contact?: unknown[];
+  lead_status?: { in_sequence?: number; cooled_down?: number };
+} | null;
+
+/**
+ * Adds one result of sales_register_campaign_members to the totals. The
+ * database puts a company from campaign data on in_sequence (still running)
+ * or cooled_down (ended without a reply) instead of leaving it on new.
+ */
+export function addRegisterResult(totals: RegisterTotals, data: RegisterResult): RegisterTotals {
+  totals.added += data?.added ?? 0;
+  totals.updated += data?.updated ?? 0;
+  totals.unknown += data?.unknown?.length ?? 0;
+  totals.refused += data?.refused?.length ?? 0;
+  totals.refusedOwnContact += data?.refused_own_contact?.length ?? 0;
+  totals.inSequence += data?.lead_status?.in_sequence ?? 0;
+  totals.cooledDown += data?.lead_status?.cooled_down ?? 0;
+  return totals;
+}
+
+/** One line for the import message and the job log. */
+export function registerSummary(t: RegisterTotals): string {
+  const parts = [`${t.added} added`, `${t.updated} updated`];
+  if (t.unknown) parts.push(`${t.unknown} not found as a contact`);
+  if (t.refused) parts.push(`${t.refused} already in another running campaign`);
+  if (t.refusedOwnContact) parts.push(`${t.refusedOwnContact} own contacts skipped`);
+  if (t.inSequence) parts.push(`${t.inSequence} companies now in sequence`);
+  if (t.cooledDown) parts.push(`${t.cooledDown} companies cooled down`);
+  return parts.join(", ");
+}

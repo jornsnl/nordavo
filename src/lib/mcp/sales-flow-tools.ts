@@ -249,7 +249,7 @@ function registerWrite(server: McpServer, ctx: McpToolContext) {
     {
       title: "Leads in a campaign and replies",
       description:
-        "Who is in a campaign and who replied. Each member is found by contact_id, company_id or the email of a contact. status: active (in the campaign), replied (with replied_at and reply_outcome reply_positief, reply_neutraal or reply_negatief), finished, stopped, bounced, unsubscribed. A lead already in another running campaign is refused and named unless force is true. An own contact (a company we have contact with ourselves) is never added to a campaign: it comes back under refused_own_contact. Log the reply text itself with log_activity.",
+        "Who is in a campaign and who replied. Each member is found by contact_id, company_id or the email of a contact. status: active (in the campaign), replied (with replied_at and reply_outcome reply_positief, reply_neutraal or reply_negatief), finished, stopped, bounced, unsubscribed. A lead already in another running campaign is refused and named unless force is true. An own contact (a company we have contact with ourselves) is never added to a campaign: it comes back under refused_own_contact. The lead status follows where the company is: a member in a running campaign (active or paused) makes it in_sequence with the campaign as bucket; a member that ended without a reply, or any member of a finished campaign, makes a new or ready company cooled_down (a week). Do not contact, no go, nee_geen_interesse, nu_niet, own contacts, the pipeline and companies that replied are left alone. lead_status in the result counts the companies that changed. Always register companies you added from a campaign (upsert_companies): otherwise they stay on new. Log the reply text itself with log_activity.",
       inputSchema: {
         campaign_id: idSchema,
         members: z
@@ -286,7 +286,13 @@ function registerWrite(server: McpServer, ctx: McpToolContext) {
       });
       if (error) return fail(`Could not register the members: ${error.message}`);
       if (protectedMembers.length === 0) return ok(data);
-      return ok({ ...(data as object), refused_own_contact: protectedMembers.map((s) => ({ id: s.id, name: s.name, reason: s.reason })) });
+      return ok({
+        ...data,
+        refused_own_contact: [
+          ...protectedMembers.map((s) => ({ id: s.id, name: s.name, reason: s.reason })),
+          ...(data?.refused_own_contact ?? []).map((r) => ({ id: r.company_id, reason: r.reason })),
+        ],
+      });
     },
   );
 
