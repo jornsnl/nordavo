@@ -1,0 +1,50 @@
+name: Sales jobs
+
+# Running routes (docs/sales.md, Lopende routes). Calls the running app, so
+# the app's own environment (SUPABASE_SECRET_KEY) is used and nothing is
+# installed here.
+#
+#   sales-routes-finish  daily at 06:30 Europe/Amsterdam (the guard keeps the
+#                        right UTC hour across summer and winter time): linked
+#                        routes whose end date passed or whose campaign
+#                        finished end, their leads without a reply get the
+#                        choice of the route. A second run does nothing.
+on:
+  schedule:
+    - cron: "30 4,5 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "sales-routes-finish"
+        required: true
+        default: sales-routes-finish
+
+concurrency:
+  group: sales-${{ github.event.schedule || github.event.inputs.job }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Pick the job
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "job=${{ github.event.inputs.job }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "${{ github.event.schedule }}" in
+            "30 4,5 * * *")
+              if [ "$(TZ=Europe/Amsterdam date +%H)" = "06" ]; then echo "job=sales-routes-finish" >> "$GITHUB_OUTPUT"; fi ;;
+          esac
+      - name: Call the app for ${{ steps.pick.outputs.job }}
+        if: steps.pick.outputs.job != ''
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          JOB: ${{ steps.pick.outputs.job }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+            -d '{"params": {}}' "$SITE_URL/api/jobs/$JOB"

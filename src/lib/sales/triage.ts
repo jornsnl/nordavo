@@ -48,6 +48,8 @@ export type CompanyOccupancy = {
   repliedAt: string | null;
   status: string;
   active: boolean;
+  /** The campaign, sequence, call list or caller (sales_occupancy.ref_id). */
+  refId?: string | null;
 };
 
 /** A lead is free when it is in Incoming or Free and nothing runs for it. */
@@ -86,6 +88,7 @@ export function groupOccupancy(rows: OccupancyRow[]): Map<string, CompanyOccupan
       repliedAt: r.replied_at,
       status: r.status,
       active: r.active,
+      refId: r.ref_id,
     });
     out.set(r.company_id, list);
   }

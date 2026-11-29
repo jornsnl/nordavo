@@ -224,22 +224,43 @@ Eén model voor waar een lead zit: de view `sales_occupancy` (campagnes, sequenc
 
 ## Lopende routes (Running routes)
 
-`/dashboard/routes`, in het menu Sales onder *Running routes*: één tabel met wat er nu loopt aan outreach (bellijsten, mail en LinkedIn campagnes, de rest). Alles is handwerk: het overzicht hangt niet aan campagnes, buckets of bedrijven, vult zichzelf niet en verandert daar niets aan. Geen aandachtsregels, geen meldingen.
+`/dashboard/routes`, in het menu Sales onder *Running routes*: één tabel met wat er nu loopt aan outreach (bellijsten, mail en LinkedIn campagnes, sequences, de rest). Sinds 29 november 2026 is het één model met de campagnes, sequences en bellijsten zelf (`20261129020000_sales_routes_linked.sql`).
+
+**Gekoppeld of met de hand.** Een route hangt aan precies één campagne (Instantly of Seleqt), één sequence van het portaal of één bellijst, of aan niets. Een route zonder koppeling (bijvoorbeeld bellen vanuit Excel) is handwerk zoals voorheen: het aantal bedrijven vul je zelf in en de einddatum doet niets. Alleen een admin of Claude (de MCP) zet of wijzigt de koppeling; de database weigert anderen (trigger `sales_routes_guard`). Teamleden met de module Sales wijzigen de rest van de route zoals voorheen. Een campagne, sequence of bellijst die verdwijnt, haalt de koppeling weg.
 
 | Veld | Waarden |
 | --- | --- |
 | Naam | Vrije tekst, verplicht |
-| Kanaal | Calling, Mail, LinkedIn, Other (`call`, `mail`, `linkedin`, `other`) of leeg |
-| Status | Planned, Running, Paused, Done (`planned`, `running`, `paused`, `done`) of leeg |
+| Kanaal | Calling, Mail, LinkedIn, Other (`call`, `mail`, `linkedin`, `other`) of leeg. Bij een koppeling vult een leeg kanaal zich vanzelf |
+| Status | Planned, Running, Paused, Done of leeg. Een campagneroute volgt de campagne (draft Planned, active Running, paused Paused, finished Done); een afgelopen route is Done |
 | Gestart op, eindigt op | Datum of leeg; een lege einddatum toont *nog niet duidelijk* |
-| Bedrijven | Getal, met de hand |
+| Gekoppeld aan | Campagne, sequence of bellijst (`campaign_id`, `sequence_id`, `view_id`), hooguit één |
+| Leads, running, replies | Bij een koppeling uit de koppeling: het aantal bedrijven, hoeveel nog lopen (wachtend of actief) en hoeveel replyden. Zonder koppeling alleen Leads, met de hand (`company_count`) |
+| Na het einde | Cooled down (standaard), Free of Next route met de volgende route (`after_end`, `next_route_id`) |
+| Stand van zaken | Lange vrije tekst (`status_note`) |
+| Volgende actie | Korte tekst met een datum (`next_action`, `next_action_on`). Een datum in het verleden kleurt rood (*Overdue*) |
 | Wie | Vrije tekst, bijvoorbeeld de beller |
-| Notitie of volgende stap | Vrije tekst |
 
-- Toevoegen met alleen een naam; de rest vul je in de tabel. Tekst, getallen en datums slaan op als je het veld verlaat, de keuzes meteen. Verwijderen met het prullenbakje (met bevestiging).
-- Standaard op status (Running bovenaan, dan Planned, Paused, leeg, Done) en daarna op einddatum, vroegste eerst. *Show done too* toont ook de afgeronde routes; standaard uit.
-- Claude: `list_routes`, `add_route`, `update_route` en `delete_route` met dezelfde velden; `null` maakt een veld leeg. Elke wijziging bewaart wie en hoe (`updated_by`, `updated_source` handmatig of claude); een rij van Claude heeft een robotje bij de naam. Kom je terug op het tabblad, dan haalt de pagina de nieuwe stand op.
-- Tabel `sales_routes` (`20261127010000_sales_routes.sql`), alleen voor wie de module Sales heeft (bellers niet). Regels in `src/lib/sales/routes.ts`, test `tests/routes.test.ts`.
+**Tellen uit de koppeling** (view `sales_routes_overview`). Campagne: de leden in `campaign_members`; running is wachtend of actief, replies is een lid met `replied_at`. Sequence: de inschrijvingen; running is actief of gepauzeerd zonder reply, replies is een reply sinds de start (dezelfde regel als `sales_occupancy`). Bellijst: de bedrijven met bucket Call op die lijst (`bucket_view_id`); een bellijst kent geen reply in deze zin, een geslaagd gesprek gaat naar de pipeline.
+
+**Na het einde.** Een gekoppelde route eindigt de dag na de einddatum, of zodra zijn campagne op finished staat. De dagelijkse job `sales-routes-finish` (06:30 Amsterdam, `.github/workflows/sales-jobs.yml`) roept `sales_finish_routes()` aan. Per route eerst: lopende campagneleden zonder reply gaan op finished, inschrijvingen op finished met hun open stappen geannuleerd, een beller geeft de contacten terug. Daarna krijgen de leads zonder reply de keuze van de route:
+
+| Keuze | Wat er gebeurt |
+| --- | --- |
+| Cooled down | Bucket Free en leadstatus Cooled down, met `recontact_from` over een week (zoals een campagne die eindigt zonder reply al deed; na de week maakt `sales_daily_tick` ze weer Ready) |
+| Free | Bucket Free en leadstatus Ready, meteen |
+| Next route | Naar de koppeling van de volgende route: een campagne als wachtend lid (`sales_triage`, zoals *Send to*), een sequence via `sales_start_sequence`, een bellijst via `sales_triage`. Kan dat niet (geen volgende route, geen koppeling, al afgelopen, een campagne die klaar is of geen mail of LinkedIn, een sequence die niet kan starten, de lead wordt geweigerd), dan Cooled down met de reden als notitie in Activities |
+
+- **Een reply wordt nooit verplaatst.** Een reply pauzeert het bedrijf al (`sales_pause_company`) en zet het campagnelid op Replied. Die leads blijven waar ze zijn; Julius neemt replies met de hand over. De route toont het aantal replies en de leadpagina zet bij zo'n campagne of sequence *Replied, waiting for you* in het blok *Where this lead is*, met de naam van de route.
+- **Ook niet verplaatst:** leads in de pipeline, geparkeerd, no go, do not contact, nee of geen interesse, nu niet, of bezet door een andere campagne, sequence of bellijst. Ze staan als *skipped* in de samenvatting.
+- **Alles in Activities.** Elke verplaatsing is een bucket wijziging (met de notitie *Route X ended without a reply*) en een wijziging van de leadstatus, met bron `system`.
+- **Eén keer.** De route krijgt status Done, `finished_at` en een samenvatting (`finish_result`: verplaatst, cooled down, free, overgeslagen en de fallbacks). Een tweede run doet niets. Een nieuwe koppeling laat de route opnieuw lopen. Een route die faalt, wordt de volgende dag opnieuw geprobeerd; de andere routes gaan gewoon door.
+- **Uitsluitcheck.** `check_outreach` hoeft niets extra: een lead in een gekoppelde route zit in de campagne, de sequence of op de bellijst van die route en wordt daarom al geweigerd (campagne X, in sequence, bellijst X).
+
+**De tabel.** Toevoegen met alleen een naam; de rest vul je in de tabel. Tekst, getallen en datums slaan op als je het veld verlaat, de keuzes meteen. De Stand van zaken is breed (minstens 28rem, drie regels, groeit mee), de volgende actie heeft de datum ernaast, de naam blijft links staan als je opzij scrollt. Het pijltje voor de naam opent de hele route over de volle breedte, om de lange tekst te lezen en te schrijven en om te zien wat er bij het einde gebeurde. Verwijderen met het prullenbakje (met bevestiging). Standaard op status (Running bovenaan, dan Planned, Paused, leeg, Done) en daarna op einddatum, vroegste eerst. *Show done too* toont ook de afgeronde routes; standaard uit.
+
+- Claude: `list_routes`, `add_route`, `update_route` en `delete_route` met dezelfde velden en de tellingen; `null` maakt een veld leeg. Elke wijziging bewaart wie en hoe (`updated_by`, `updated_source` handmatig, claude of system); een rij van Claude heeft een robotje bij de naam. Kom je terug op het tabblad, dan haalt de pagina de nieuwe stand op.
+- Tabel `sales_routes` (`20261127010000_sales_routes.sql`, `20261129020000_sales_routes_linked.sql`), alleen voor wie de module Sales heeft (bellers niet). De oude kolom `note` is de Stand van zaken geworden. Regels in `src/lib/sales/routes.ts`, job `src/jobs/sales-routes.ts`, tests `tests/routes.test.ts`, `supabase/tests/sales_routes.test.sql` en `supabase/tests/sales_routes_linked.test.sql`.
 
 ## Campagnes in Instantly en Seleqt
 

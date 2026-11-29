@@ -25,7 +25,7 @@ import type {
 } from "@/lib/sales/database";
 import type { LeadsFunctions } from "@/lib/sales/leads-database";
 import type { LeadregelsFunctions, LeadregelsTables } from "@/lib/sales/leadregels-database";
-import type { RoutesTables } from "@/lib/sales/routes-database";
+import type { RoutesFunctions, RoutesTables, RoutesViews } from "@/lib/sales/routes-database";
 import type { CallScreenFunctions, CallScreenTables } from "@/lib/sales/call-screen-database";
 
 export type Json =
@@ -3061,7 +3061,7 @@ export type Database = {
         };
         Relationships: [];
       };
-    } & SalesFlowViews;
+    } & SalesFlowViews & RoutesViews;
     Functions: {
       is_staff: { Args: Record<string, never>; Returns: boolean };
       portal_search: {
@@ -3231,7 +3231,7 @@ export type Database = {
         Args: { p_entity: CustomFieldEntity; p_new: Json; p_old?: Json };
         Returns: CustomFieldValues;
       };
-    } & WorkFunctions & ContentFunctions & FormsFunctions & SalesFunctions & LeadsFunctions & LeadregelsFunctions & SalesFlowFunctions & CallScreenFunctions & AcademyFunctions & LearnFunctions & AcademyMediaFunctions & AcademyPlacementFunctions & AcademyAtsFunctions & WspFunctions;
+    } & WorkFunctions & ContentFunctions & FormsFunctions & SalesFunctions & LeadsFunctions & LeadregelsFunctions & SalesFlowFunctions & CallScreenFunctions & AcademyFunctions & LearnFunctions & AcademyMediaFunctions & AcademyPlacementFunctions & AcademyAtsFunctions & WspFunctions & RoutesFunctions;
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

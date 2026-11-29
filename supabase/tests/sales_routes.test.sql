@@ -25,7 +25,8 @@ grant execute on function pg_temp.check(boolean, text) to authenticated;
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-0000000081a1", "role": "authenticated"}', true);
 set local role authenticated;
 insert into public.sales_routes (id, name) values ('00000000-0000-0000-0000-0000000081b1', 'Alleen een naam');
-select pg_temp.check(channel is null and status is null and ends_on is null and company_count is null and owner_text is null and note is null
+select pg_temp.check(channel is null and status is null and ends_on is null and company_count is null and owner_text is null and status_note is null and next_action is null and next_action_on is null
+  and after_end = 'cooled_down' and campaign_id is null and sequence_id is null and view_id is null
   and created_by = '00000000-0000-0000-0000-0000000081a1' and updated_source = 'handmatig', 'only a name, the rest empty')
 from public.sales_routes where id = '00000000-0000-0000-0000-0000000081b1';
 

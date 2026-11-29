@@ -93,7 +93,7 @@ export function jobModule(jobName: string): PortalModule | null {
   // Claude's recruitment tasks (docs/claude-jobs.md); mirrors public.job_module().
   if (CLAUDE_SHARED_JOBS.includes(jobName)) return null;
   if (CLAUDE_RECRUITMENT_JOBS.includes(jobName)) return "recruitment";
-  if (/^s[0-9]+-/.test(jobName) || jobName.startsWith("max-") || jobName.startsWith("claude-")) return "sales";
+  if (/^s[0-9]+-/.test(jobName) || jobName.startsWith("max-") || jobName.startsWith("claude-") || jobName.startsWith("sales-")) return "sales";
   if (jobName.startsWith("work-") || jobName.startsWith("clickup-")) return null;
   if (jobName.startsWith("academy-")) return "academy";
   return "recruitment";

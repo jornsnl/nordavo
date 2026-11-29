@@ -54,7 +54,7 @@ De regels staan in het Google Doc *01 Leadregels*. Dit document zegt per onderde
 
 | Overgang | Hoe |
 | --- | --- |
-| Route afgelopen zonder reactie | Een campagnelid of sequence die eindigt zonder reply zet een bedrijf op In sequence naar Cooled down, met `recontact_from` = vandaag + 7 (`sales_route_ended`) |
+| Route afgelopen zonder reactie | Een campagnelid of sequence die eindigt zonder reply zet een bedrijf op In sequence naar Cooled down, met `recontact_from` = vandaag + 7 (`sales_route_ended`). Een gekoppelde lopende route die eindigt, geeft zijn leads zonder reply de keuze van de route: Cooled down, Free of de volgende route (`sales_finish_routes`, zie [sales.md](./sales.md#lopende-routes-running-routes)) |
 | Import uit een campagne | Nog lopend (Active of Paused): In sequence. Klaar zonder reply: een bedrijf op New of Ready naar Cooled down, `recontact_from` = vandaag + 7 (`sales_campaign_cooled_down`). Do not contact, No go, Nee, Nu niet, own contact, pipeline en een reply blijven staan |
 | Cooled down zonder nieuw signaal | De dagelijkse run zet het na de week op Ready |
 | Cooled down met een nieuwe vacature of ander actief signaal | Direct Ready (trigger op `signals`) |

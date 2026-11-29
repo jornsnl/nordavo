@@ -21,6 +21,7 @@ import { academyAtsSync, academyReminders, academyRetention } from "./academy-at
 import { academyTaskReminders } from "./academy-tasks";
 import { academyDigest, academyTranscribe } from "./academy";
 import { wspDaily, wspMail } from "./wsp";
+import { salesRoutesFinish } from "./sales-routes";
 
 /**
  * Every job, by name. Run with `npm run job -- <name>` or POST /api/jobs/<name>.
@@ -61,6 +62,7 @@ export const jobs: Record<string, Job> = Object.fromEntries(
   academyTranscribe,
   wspDaily,
   wspMail,
+  salesRoutesFinish,
   ].map((job) => [job.name, job]),
 );
 
