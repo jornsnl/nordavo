@@ -34,9 +34,9 @@ const replyLabel: Record<string, string> = { reply_positief: "positive", reply_n
 export default function Page({ params }: PageProps<"/dashboard/sequences/campaigns/[id]">) {
   return (
     <>
-      <Link href="/dashboard/sequences/campaigns" className="mb-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted hover:text-brand-700">
+      <Link href="/dashboard/routes" className="mb-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted hover:text-brand-700">
         <ArrowLeft className="size-4" aria-hidden="true" />
-        Campaigns
+        Routes
       </Link>
       <Suspense fallback={<Skeleton className="h-96 w-full rounded-2xl" />}>
         <Detail params={params} />

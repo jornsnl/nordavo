@@ -64,12 +64,15 @@ const channelText: Record<string, string> = {
   sequence: "Sequence",
 };
 
-/** "Mail: Q4 CTO's (since 12 Nov, replied)" for the table and the lead page. */
+/** "Mail: Q4 CTO's (since 12 Nov, replied)" or "Route: Q4 calls (to process)" for the table and the lead page. */
 export function occupancyText(o: CompanyOccupancy): string {
-  const parts = [`${channelText[o.channel] ?? o.channel}: ${o.label}`];
+  // A route on To process keeps its companies occupied until it is marked processed.
+  const prefix = o.kind === "route" ? "Route" : (channelText[o.channel] ?? o.channel);
+  const parts = [`${prefix}: ${o.label}`];
   const extra: string[] = [];
   if (o.repliedAt) extra.push("replied");
-  else if (!o.active) extra.push(o.status === "finished" ? "ended without reply" : o.status);
+  else if (!o.active) extra.push(o.status === "finished" ? "ended without reply" : o.status.replace(/_/g, " "));
+  if (o.kind === "route" && o.active && o.status === "to_process") extra.push("to process");
   if (o.until && o.active) extra.push(`until ${o.until.slice(0, 10)}`);
   return extra.length ? `${parts[0]} (${extra.join(", ")})` : parts[0];
 }

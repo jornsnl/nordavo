@@ -1,12 +1,14 @@
 // Choice lists of the sales CRM that the team sets up itself (feedback Julius,
 // 3f93bd66). The built in options of src/lib/sales/labels.ts merged with the
 // rows of public.sales_choice_options: labels, explanation, order, hidden,
-// and extra options for prio and category. Pure, safe everywhere.
+// and extra options for prio, category, rejection reasons, signal types and
+// route types. Pure, safe everywhere.
 
 import type { Tone } from "@/lib/labels";
 import { contactStatuses } from "@/lib/labels";
 import type { ChoiceListKey, ChoiceOptionRow } from "@/lib/sales/flow-database";
 import { callOutcomes, companyCategories, companyPrios, leadStatuses, rejectReasons } from "@/lib/sales/labels";
+import { routeTypeChoices } from "@/lib/sales/routes";
 import { defaultSignalKinds } from "@/lib/sales/signals";
 
 export type ChoiceOption = {
@@ -33,6 +35,12 @@ export const choiceListInfo: { key: ChoiceListKey; label: string; help: string; 
     help: "What a caller picks at Reached: not interested. Add your own, rename or hide them. Wrong moment parks the company until a date, so it cannot be removed.",
     extra: true,
   },
+  {
+    key: "route_type",
+    label: "Route types",
+    help: "Where a route runs: Instantly, Seleqt, calling yourself, Max, an Excel file. Add your own types, rename or hide them. A hidden type stays on the routes that have it.",
+    extra: true,
+  },
 ];
 
 type Base = { value: string; label: string; tone: Tone; description?: string; legacy?: boolean };
@@ -45,6 +53,7 @@ export const builtinChoices: Record<ChoiceListKey, Base[]> = {
   call_outcome: callOutcomes,
   reject_reason: rejectReasons,
   signal_type: defaultSignalKinds,
+  route_type: routeTypeChoices,
 };
 
 /** The built in options, overridden and extended by the stored rows, in order. */
@@ -103,6 +112,7 @@ export function mergeAllChoices(rows: Parameters<typeof mergeChoices>[1]): Choic
     call_outcome: mergeChoices("call_outcome", rows),
     reject_reason: mergeChoices("reject_reason", rows),
     signal_type: mergeChoices("signal_type", rows),
+    route_type: mergeChoices("route_type", rows),
   };
 }
 

@@ -1,37 +1,48 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type FormEvent, type TextareaHTMLAttributes } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bot, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { addRouteAction, deleteRouteAction, updateRouteAction } from "@/app/dashboard/routes/actions";
+import { RouteCompanies } from "@/components/sales/routes-companies";
+import { ProcessRouteButton, RouteFinishSummary } from "@/components/sales/routes-process";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { pickable, type ChoiceOption } from "@/lib/sales/choices";
 import {
   NO_END_DATE,
   ROUTE_AFTER_END,
-  ROUTE_CHANNELS,
-  ROUTE_STATUSES,
+  ROUTE_PICKABLE_STATUSES,
   linkPatch,
   linkValue,
   nextActionOverdue,
   routeAfterEndHelp,
   routeAfterEndLabels,
-  routeChannelLabels,
+  routeCanProcess,
   routeLinkText,
   routeStatusLabels,
-  visibleRoutes,
+  routeTypeLabel,
+  sortRoutes,
   type RouteFields,
   type RouteOverviewRow,
+  type RouteStatus,
 } from "@/lib/sales/routes";
 
-// Running routes: one table, edited in place. Text, number and date cells
-// save when you leave them, the selects at once. A route linked to a
-// campaign, sequence or call list (admins only) shows the counts of the link
-// and, for a campaign, its status; a route without a link is kept by hand.
-// The arrow by the name opens the whole route at full width, for reading and
-// writing the long notes. Rows Claude added or changed show a small mark; the
-// page reloads its data when you come back to the tab, so a change through
-// the MCP shows without a manual refresh.
+// Routes: everything that runs in outreach, one table edited in place (the
+// one place: no tabs, every campaign and sequence gets its own route). Text,
+// number and date cells save when you leave them, the selects at once. Each
+// route has a type (Settings, Sales lists, Route types). A route linked to a
+// campaign, sequence or call list (admins only) takes its companies and
+// counts from the link and, for a campaign, its status, and links to its
+// page; until members are registered for the link it shows a number by
+// hand. Any other route has companies of its own (pasted in the open panel)
+// or a number by hand.
+// When a route ends it waits on To process; Mark as processed is the only
+// way to Done. The arrow by the name opens the whole route at full width:
+// the long notes, its companies and the processing. Rows Claude added or
+// changed show a small mark; the page reloads its data when you come back to
+// the tab, so a change through the MCP shows without a manual refresh.
 
 type LinkOption = { id: string; name: string; detail: string | null };
 export type RouteLinkOptions = { campaigns: LinkOption[]; sequences: LinkOption[]; callLists: LinkOption[] };
@@ -39,16 +50,27 @@ export type RouteLinkOptions = { campaigns: LinkOption[]; sequences: LinkOption[
 const cell =
   "w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-ink hover:border-border focus:border-brand-500 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:hover:border-transparent";
 const box = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none";
-const COLUMNS = 14;
+const COLUMNS = 15;
+
+const statusTone: Record<RouteStatus, "neutral" | "success" | "warning"> = {
+  planned: "neutral",
+  running: "success",
+  paused: "neutral",
+  to_process: "warning",
+  done: "neutral",
+};
 
 export function RoutesTable({
   initialRows,
   linkOptions,
+  routeTypes,
   canLink,
   today,
 }: {
   initialRows: RouteOverviewRow[];
   linkOptions: RouteLinkOptions;
+  /** The route types of Settings, Sales lists: built in and your own. */
+  routeTypes: ChoiceOption[];
   /** Admins set the link; the database refuses others too. */
   canLink: boolean;
   /** Today in Amsterdam, YYYY-MM-DD: a next action before it is overdue. */
@@ -58,6 +80,8 @@ export function RoutesTable({
   const [rows, setRows] = useState(initialRows);
   const [showDone, setShowDone] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // Routes processed here stay in view (with their summary) even when done ones are hidden.
+  const [kept, setKept] = useState<Set<string>>(() => new Set());
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -82,9 +106,13 @@ export function RoutesTable({
     return () => window.removeEventListener("focus", onFocus);
   }, [router]);
 
-  const shown = useMemo(() => visibleRoutes(rows, showDone), [rows, showDone]);
+  const shown = useMemo(
+    () => doneNewestFirst(sortRoutes(rows.filter((r) => showDone || r.effective_status !== "done" || kept.has(r.id)))),
+    [rows, showDone, kept],
+  );
   const doneCount = rows.filter((r) => r.effective_status === "done").length;
   const overdueCount = rows.filter((r) => nextActionOverdue(r, today)).length;
+  const toProcessCount = rows.filter((r) => r.effective_status === "to_process").length;
 
   function replace(row: RouteOverviewRow) {
     setRows((prev) => prev.map((r) => (r.id === row.id ? row : r)));
@@ -129,6 +157,14 @@ export function RoutesTable({
     });
   }
 
+  function processed(row: RouteOverviewRow, fresh: RouteOverviewRow | undefined) {
+    if (fresh) replace(fresh);
+    else router.refresh();
+    setKept((prev) => new Set(prev).add(row.id));
+    // Open the panel, where the summary shows.
+    setOpen((prev) => new Set(prev).add(row.id));
+  }
+
   function toggle(id: string) {
     setOpen((prev) => {
       const next = new Set(prev);
@@ -149,7 +185,7 @@ export function RoutesTable({
             id="new-route"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="New route, for example Bellijst Noord50"
+            placeholder="New route, for example Max: numbers Groningen"
             maxLength={200}
             className="h-9 w-full rounded-xl border border-border bg-white px-3 text-sm"
           />
@@ -162,6 +198,7 @@ export function RoutesTable({
           <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} className="size-4 rounded border-border" />
           Show done too{doneCount > 0 ? ` (${doneCount})` : ""}
         </label>
+        {toProcessCount > 0 && <Badge tone="warning">{toProcessCount === 1 ? "1 route to process" : `${toProcessCount} routes to process`}</Badge>}
         {overdueCount > 0 && <Badge tone="danger">{overdueCount === 1 ? "1 next action overdue" : `${overdueCount} next actions overdue`}</Badge>}
         <span className="text-xs text-muted" aria-live="polite">
           {pending ? "Saving" : `${shown.length} routes`}
@@ -175,17 +212,18 @@ export function RoutesTable({
       )}
 
       <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
-        <table className="w-full min-w-[164rem] table-fixed text-left text-sm">
+        <table className="w-full min-w-[172rem] table-fixed text-left text-sm">
           <colgroup>
             <col className="w-64" />
-            <col className="w-32" />
-            <col className="w-36" />
+            <col className="w-44" />
+            <col className="w-44" />
             <col className="w-40" />
             <col className="w-40" />
             <col className="w-64" />
+            <col className="w-24" />
             <col className="w-20" />
             <col className="w-20" />
-            <col className="w-20" />
+            <col className="w-24" />
             <col className="w-52" />
             <col className="w-[30rem]" />
             <col className="w-[32rem]" />
@@ -195,7 +233,7 @@ export function RoutesTable({
           <thead className="border-b border-border bg-surface/60 text-xs font-semibold tracking-wide text-muted uppercase">
             <tr>
               <th scope="col" className="sticky left-0 z-10 bg-surface px-3 py-3">Name</th>
-              <th scope="col" className="px-3 py-3">Channel</th>
+              <th scope="col" className="px-3 py-3" title="Where the route runs: Settings, Sales lists, Route types">Type</th>
               <th scope="col" className="px-3 py-3">Status</th>
               <th scope="col" className="px-3 py-3">Started on</th>
               <th scope="col" className="px-3 py-3">Ends on</th>
@@ -203,7 +241,8 @@ export function RoutesTable({
               <th scope="col" className="px-3 py-3 text-right" title="Companies in the route">Leads</th>
               <th scope="col" className="px-3 py-3 text-right" title="Still running: queued or active">Running</th>
               <th scope="col" className="px-3 py-3 text-right" title="Companies that replied">Replies</th>
-              <th scope="col" className="px-3 py-3" title="What leads without a reply get when a linked route ends">After the end</th>
+              <th scope="col" className="px-3 py-3 text-right" title="Replies that still wait for you: they block processing">Open replies</th>
+              <th scope="col" className="px-3 py-3" title="What the companies without a reply get when you mark the route processed">After the end</th>
               <th scope="col" className="px-3 py-3">Status note</th>
               <th scope="col" className="px-3 py-3">Next action</th>
               <th scope="col" className="px-3 py-3">Who</th>
@@ -214,7 +253,7 @@ export function RoutesTable({
             {shown.length === 0 && (
               <tr>
                 <td colSpan={COLUMNS} className="px-4 py-8 text-left text-muted">
-                  No running routes. Add one above.
+                  No routes. Add one above.
                 </td>
               </tr>
             )}
@@ -224,14 +263,24 @@ export function RoutesTable({
                   row={row}
                   routes={rows}
                   linkOptions={linkOptions}
+                  routeTypes={routeTypes}
                   canLink={canLink}
                   today={today}
                   expanded={open.has(row.id)}
                   onToggle={() => toggle(row.id)}
                   onSave={(patch) => save(row, patch)}
                   onDelete={() => remove(row)}
+                  onProcessed={(fresh) => processed(row, fresh)}
                 />
-                {open.has(row.id) && <RouteDetails row={row} today={today} onSave={(patch) => save(row, patch)} />}
+                {open.has(row.id) && (
+                  <RouteDetails
+                    row={row}
+                    today={today}
+                    onSave={(patch) => save(row, patch)}
+                    onChanged={replace}
+                    onProcessed={(fresh) => processed(row, fresh)}
+                  />
+                )}
               </Fragment>
             ))}
           </tbody>
@@ -280,27 +329,30 @@ function RouteRow({
   row,
   routes,
   linkOptions,
+  routeTypes,
   canLink,
   today,
   expanded,
   onToggle,
   onSave,
   onDelete,
+  onProcessed,
 }: {
   row: RouteOverviewRow;
   routes: RouteOverviewRow[];
   linkOptions: RouteLinkOptions;
+  routeTypes: ChoiceOption[];
   canLink: boolean;
   today: string;
   expanded: boolean;
   onToggle: () => void;
   onSave: (patch: Partial<RouteFields>) => void;
   onDelete: () => void;
+  onProcessed: (row: RouteOverviewRow | undefined) => void;
 }) {
   const done = row.effective_status === "done";
-  const linked = row.link_kind !== null;
   const overdue = nextActionOverdue(row, today);
-  const statusFollows = row.link_kind === "campaign" || row.finished_at !== null;
+  const openReplies = row.open_reply_count ?? 0;
   return (
     <tr className={`align-top ${done ? "text-muted" : ""}`}>
       <td className="sticky left-0 z-10 bg-card px-1 py-1">
@@ -335,44 +387,10 @@ function RouteRow({
         </div>
       </td>
       <td className="px-1 py-1">
-        <select
-          aria-label="Channel"
-          defaultValue={row.channel ?? ""}
-          onChange={(e) => onSave({ channel: (e.target.value || null) as RouteFields["channel"] })}
-          className={cell}
-        >
-          <option value="">None</option>
-          {ROUTE_CHANNELS.map((c) => (
-            <option key={c} value={c}>
-              {routeChannelLabels[c]}
-            </option>
-          ))}
-        </select>
+        <TypeSelect row={row} options={routeTypes} onSave={onSave} />
       </td>
       <td className="px-1 py-1">
-        {statusFollows ? (
-          <span
-            className="block px-2 py-1.5"
-            title={row.finished_at ? "Ended by the daily run" : "Follows the status of the campaign"}
-          >
-            {row.effective_status ? routeStatusLabels[row.effective_status] : "None"}
-            <span className="block text-xs text-muted">{row.finished_at ? "ended" : "from the campaign"}</span>
-          </span>
-        ) : (
-          <select
-            aria-label="Status"
-            defaultValue={row.status ?? ""}
-            onChange={(e) => onSave({ status: (e.target.value || null) as RouteFields["status"] })}
-            className={cell}
-          >
-            <option value="">None</option>
-            {ROUTE_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {routeStatusLabels[s]}
-              </option>
-            ))}
-          </select>
-        )}
+        <StatusCell row={row} onSave={onSave} onProcessed={onProcessed} />
       </td>
       <td className="px-1 py-1">
         <input
@@ -398,39 +416,55 @@ function RouteRow({
         <LinkCell row={row} options={linkOptions} canLink={canLink} onSave={onSave} />
       </td>
       <td className="px-1 py-1 text-right tabular-nums">
-        {linked ? (
-          <span className="block px-2 py-1.5" title="From the link">
-            {row.lead_count ?? 0}
-          </span>
-        ) : (
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            aria-label="Number of companies"
-            title="By hand: this route has no link"
-            defaultValue={row.company_count ?? ""}
-            onBlur={(e) => {
-              const raw = e.target.value.trim();
-              const value = raw === "" ? null : Number(raw);
-              if (value !== null && (!Number.isInteger(value) || value < 0)) {
-                e.target.value = row.company_count?.toString() ?? "";
-                return;
+        {row.counted_by_hand ? (
+          <>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              aria-label="Number of companies, by hand"
+              title={
+                row.link_kind
+                  ? "By hand: no members are registered for the link yet. The number from the link replaces it once they are."
+                  : "By hand: this route has no link and no companies of its own yet. Add them in the open panel."
               }
-              onSave({ company_count: value });
-            }}
-            className={`${cell} text-right tabular-nums`}
-          />
+              defaultValue={row.company_count ?? ""}
+              onBlur={(e) => {
+                const raw = e.target.value.trim();
+                const value = raw === "" ? null : Number(raw);
+                if (value !== null && (!Number.isInteger(value) || value < 0)) {
+                  e.target.value = row.company_count?.toString() ?? "";
+                  return;
+                }
+                onSave({ company_count: value });
+              }}
+              className={`${cell} text-right tabular-nums`}
+            />
+            <span className="block px-2 text-xs text-muted">by hand</span>
+          </>
+        ) : (
+          <span className="block px-2 py-1.5" title={row.link_kind ? "From the link" : "Companies of its own"}>
+            {row.company_total ?? row.lead_count ?? 0}
+          </span>
         )}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums">{linked ? (row.running_count ?? 0) : <span className="text-muted">-</span>}</td>
       <td className="px-3 py-2.5 text-right tabular-nums">
-        {linked ? (
-          <span className={row.reply_count ? "font-semibold text-ink" : undefined} title={row.reply_count ? "Replied, waiting for you" : undefined}>
-            {row.reply_count ?? 0}
+        {row.running_count !== null && !row.counted_by_hand ? row.running_count : <span className="text-muted">-</span>}
+      </td>
+      <td className="px-3 py-2.5 text-right tabular-nums">
+        {row.counted_by_hand ? (
+          <span className="text-muted">-</span>
+        ) : (
+          <span className={row.reply_count ? "font-semibold text-ink" : undefined}>{row.reply_count ?? 0}</span>
+        )}
+      </td>
+      <td className="px-3 py-2.5 text-right tabular-nums">
+        {openReplies > 0 ? (
+          <span title="Replies that still wait for you: handle them before you process the route">
+            <Badge tone="warning">{openReplies}</Badge>
           </span>
         ) : (
-          <span className="text-muted">-</span>
+          <span className="text-muted">{row.counted_by_hand ? "-" : 0}</span>
         )}
       </td>
       <td className="px-1 py-1">
@@ -472,6 +506,89 @@ function RouteRow({
         </button>
       </td>
     </tr>
+  );
+}
+
+/** The route type: the list of Settings (hidden types only when this route has one). */
+function TypeSelect({ row, options, onSave }: { row: RouteOverviewRow; options: ChoiceOption[]; onSave: (patch: Partial<RouteFields>) => void }) {
+  const current = row.route_type ?? "";
+  const shown = pickable(options, current);
+  const known = current === "" || shown.some((o) => o.value === current);
+  const description = options.find((o) => o.value === current)?.description ?? undefined;
+  return (
+    <select
+      aria-label="Type"
+      title={description}
+      defaultValue={current}
+      onChange={(e) => onSave({ route_type: e.target.value || null })}
+      className={cell}
+    >
+      <option value="">None</option>
+      {/* A type that was deleted in Settings stays readable on the route. */}
+      {!known && <option value={current}>{routeTypeLabel(current, options)}</option>}
+      {shown.map((o) => (
+        <option key={o.value} value={o.value} title={o.description ?? undefined}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * Done and stopped routes show their status as a badge (done comes only from
+ * processing); a campaign route follows the campaign; else a select. A route
+ * on To process gets the prominent Mark as processed.
+ */
+function StatusCell({
+  row,
+  onSave,
+  onProcessed,
+}: {
+  row: RouteOverviewRow;
+  onSave: (patch: Partial<RouteFields>) => void;
+  onProcessed: (row: RouteOverviewRow | undefined) => void;
+}) {
+  const status = row.effective_status;
+  const stopped = status === "done" || (status === "to_process" && row.stopped_at !== null);
+  const followsCampaign = !stopped && row.link_kind === "campaign";
+  return (
+    <div className="space-y-1.5">
+      {stopped && status ? (
+        <span className="block px-2 py-1.5">
+          <Badge tone={statusTone[status]}>{routeStatusLabels[status]}</Badge>
+          <span className="mt-0.5 block text-xs text-muted">
+            {status === "done"
+              ? `processed${row.finished_at ? ` on ${row.finished_at.slice(0, 10)}` : ""}`
+              : `stopped${row.stopped_at ? ` on ${row.stopped_at.slice(0, 10)}` : ""}`}
+          </span>
+        </span>
+      ) : followsCampaign ? (
+        <span className="block px-2 py-1.5" title="Follows the status of the campaign">
+          {status ? routeStatusLabels[status] : "None"}
+          <span className="block text-xs text-muted">from the campaign</span>
+        </span>
+      ) : (
+        <select
+          aria-label="Status"
+          defaultValue={row.status ?? ""}
+          onChange={(e) => onSave({ status: (e.target.value || null) as RouteFields["status"] })}
+          className={`${cell} ${status === "to_process" ? "font-semibold text-amber-800" : ""}`}
+        >
+          <option value="">None</option>
+          {ROUTE_PICKABLE_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {routeStatusLabels[s]}
+            </option>
+          ))}
+        </select>
+      )}
+      {status === "to_process" && routeCanProcess(row) && (
+        <div className="px-1">
+          <ProcessRouteButton row={row} prominent onProcessed={(fresh) => onProcessed(fresh)} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -526,10 +643,17 @@ function LinkCell({
   onSave: (patch: Partial<RouteFields>) => void;
 }) {
   const label = routeLinkText(row);
+  const href = routeLinkHref(row);
   if (!canLink) {
     return (
       <span className={`block px-2 py-1.5 ${label ? "" : "text-muted"}`} title={label ? undefined : "Only an admin links a route"}>
-        {label ?? "None (by hand)"}
+        {label && href ? (
+          <Link href={href} className="font-medium text-brand-700 hover:text-brand-900 hover:underline">
+            {label}
+          </Link>
+        ) : (
+          (label ?? "None (by hand)")
+        )}
         {row.link_status && <span className="block text-xs text-muted">{row.link_status}</span>}
       </span>
     );
@@ -575,7 +699,16 @@ function LinkCell({
           </optgroup>
         )}
       </select>
-      {row.link_status && <span className="block px-2 text-xs text-muted">{row.link_status}</span>}
+      {(href || row.link_status) && (
+        <span className="flex flex-wrap gap-x-2 px-2 text-xs text-muted">
+          {href && (
+            <Link href={href} className="font-semibold text-brand-600 hover:text-brand-800 hover:underline">
+              {openLinkText(row)}
+            </Link>
+          )}
+          {row.link_status && <span>{row.link_status}</span>}
+        </span>
+      )}
     </>
   );
 }
@@ -591,10 +724,11 @@ function AfterEndCell({
 }) {
   // Picking Next route waits for the route before it saves.
   const [choice, setChoice] = useState(row.after_end);
+  // Every other route that is not done; one without a link takes them as companies of its own.
   const others = routes.filter((r) => r.id !== row.id && r.effective_status !== "done");
-  const linked = row.link_kind !== null;
+  const done = row.finished_at !== null;
   return (
-    <div className="space-y-1" title={linked ? routeAfterEndHelp[choice] : "Only a linked route ends by itself; this one is kept by hand"}>
+    <div className="space-y-1" title={`${routeAfterEndHelp[choice]}. Happens when you mark the route processed.`}>
       <select
         aria-label="After the end"
         value={choice}
@@ -604,7 +738,8 @@ function AfterEndCell({
           if (value !== "next_route") onSave({ after_end: value, next_route_id: null });
           else if (row.next_route_id) onSave({ after_end: value });
         }}
-        className={`${cell} ${linked ? "" : "text-muted"}`}
+        disabled={done}
+        className={cell}
       >
         {ROUTE_AFTER_END.map((a) => (
           <option key={a} value={a}>
@@ -617,6 +752,7 @@ function AfterEndCell({
           aria-label="Next route"
           defaultValue={row.next_route_id ?? ""}
           onChange={(e) => e.target.value && onSave({ after_end: "next_route", next_route_id: e.target.value })}
+          disabled={done}
           className={`${cell} ${row.next_route_id ? "" : "text-danger"}`}
         >
           <option value="" disabled>
@@ -628,7 +764,7 @@ function AfterEndCell({
           {others.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
-              {r.link_kind ? "" : " (no link)"}
+              {r.link_kind ? "" : " (own companies)"}
             </option>
           ))}
         </select>
@@ -637,31 +773,49 @@ function AfterEndCell({
   );
 }
 
-/** The whole route at full width, under its row: the long notes and what happened at the end. */
+/** The whole route at full width, under its row: the long notes, its companies and the processing. */
 function RouteDetails({
   row,
   today,
   onSave,
+  onChanged,
+  onProcessed,
 }: {
   row: RouteOverviewRow;
   today: string;
   onSave: (patch: Partial<RouteFields>) => void;
+  onChanged: (row: RouteOverviewRow) => void;
+  onProcessed: (row: RouteOverviewRow | undefined) => void;
 }) {
   const result = row.finish_result;
   const linkText = routeLinkText(row);
+  const linkHref = routeLinkHref(row);
+  const status = row.effective_status;
+  const openReplies = row.open_reply_count ?? 0;
   return (
     <tr className="bg-surface/40">
       <td colSpan={COLUMNS} className="px-0 py-0">
         <div className="sticky left-0 w-full max-w-[min(100vw_-_3rem,80rem)] space-y-4 px-4 py-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-semibold text-ink">{row.name}</span>
-            {row.effective_status && <Badge tone={row.effective_status === "running" ? "success" : "neutral"}>{routeStatusLabels[row.effective_status]}</Badge>}
-            <span className="text-muted">{linkText ?? "No link: kept by hand, the end date does nothing"}</span>
-            {row.link_kind && (
+            {status && <Badge tone={statusTone[status]}>{routeStatusLabels[status]}</Badge>}
+            {linkText && linkHref ? (
+              <Link href={linkHref} className="font-medium text-brand-700 hover:text-brand-900 hover:underline">
+                {linkText}
+              </Link>
+            ) : (
+              <span className="text-muted">{linkText ?? "No link: its own companies, or a number by hand"}</span>
+            )}
+            {!row.counted_by_hand && (
               <span className="text-muted">
-                · {row.lead_count ?? 0} leads, {row.running_count ?? 0} running, {row.reply_count ?? 0} replied
+                · {row.company_total} {row.company_total === 1 ? "company" : "companies"}
+                {row.running_count !== null ? `, ${row.running_count} running` : ""}, {row.reply_count ?? 0} replied
               </span>
             )}
+            {row.counted_by_hand && row.link_kind && (
+              <span className="text-muted">· {row.company_count ?? 0} by hand: no members registered for the link yet</span>
+            )}
+            {openReplies > 0 && <Badge tone="warning">{openReplies === 1 ? "1 open reply" : `${openReplies} open replies`}</Badge>}
           </div>
           <label className="block space-y-1">
             <span className="text-xs font-semibold tracking-wide text-muted uppercase">Status note (stand van zaken)</span>
@@ -678,41 +832,56 @@ function RouteDetails({
             <span className="text-xs font-semibold tracking-wide text-muted uppercase">Next action and date</span>
             <NextActionFields row={row} overdue={nextActionOverdue(row, today)} onSave={onSave} wide />
           </div>
-          {row.link_kind && (
-            <p className="text-sm text-muted">
-              After the end: <span className="font-medium text-ink">{routeAfterEndLabels[row.after_end]}</span>
-              {row.after_end === "next_route" && row.next_route_name ? ` (${row.next_route_name})` : ""}. {routeAfterEndHelp[row.after_end]}.
-              Leads with a reply stay where they are; replies are yours to follow up.
-            </p>
-          )}
-          {result && (
-            <div className="space-y-1 text-sm">
-              <p className="text-ink">
-                Ended on {result.finished_on}: {result.moved} moved on, {result.cooled_down} cooled down, {result.freed} free,{" "}
-                {result.skipped.length} left where they were.
-              </p>
-              {result.fallbacks.length > 0 && (
-                <ul className="list-inside list-disc text-muted">
-                  {result.fallbacks.map((f) => (
-                    <li key={f.company_id}>
-                      {f.name}: cooled down, the next route was not possible ({f.reason})
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {result.skipped.length > 0 && (
-                <ul className="list-inside list-disc text-muted">
-                  {result.skipped.map((s) => (
-                    <li key={s.company_id}>
-                      {s.name}: left as it was ({s.reason})
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+          <RouteCompanies row={row} onChanged={onChanged} />
+          <div className="space-y-2">
+            <span className="text-xs font-semibold tracking-wide text-muted uppercase">Processing</span>
+            {routeCanProcess(row) ? (
+              <>
+                <p className="max-w-3xl text-sm text-muted">
+                  {status === "to_process"
+                    ? "The outreach stopped. Handle the whole batch, then mark the route as processed."
+                    : "When the route ends it waits on To process; nothing moves by itself."}{" "}
+                  Then the companies without a reply get{" "}
+                  <span className="font-medium text-ink">{routeAfterEndLabels[row.after_end]}</span>
+                  {row.after_end === "next_route" && row.next_route_name ? ` (${row.next_route_name})` : ""}:{" "}
+                  {routeAfterEndHelp[row.after_end].toLowerCase()}. Companies with a reply stay where they are.
+                </p>
+                <ProcessRouteButton row={row} prominent={status === "to_process"} onProcessed={onProcessed} />
+              </>
+            ) : (
+              <p className="text-sm text-muted">Processed: the route is done.</p>
+            )}
+            {result && <RouteFinishSummary result={result} />}
+          </div>
         </div>
       </td>
     </tr>
   );
+}
+
+/** Where the link of a route opens: the campaign, the sequence, or the call list in the contacts table. */
+function routeLinkHref(row: Pick<RouteOverviewRow, "campaign_id" | "sequence_id" | "view_id">): string | null {
+  if (row.campaign_id) return `/dashboard/sequences/campaigns/${row.campaign_id}`;
+  if (row.sequence_id) return `/dashboard/sequences/${row.sequence_id}`;
+  if (row.view_id) return `/dashboard/contacts?view=${row.view_id}`;
+  return null;
+}
+
+function openLinkText(row: Pick<RouteOverviewRow, "campaign_id" | "sequence_id">): string {
+  if (row.campaign_id) return "Open the campaign";
+  if (row.sequence_id) return "Open the sequence";
+  return "Open the call list";
+}
+
+/**
+ * Done routes (old finished campaigns and sequences become done routes too)
+ * last, the most recently processed first; the rest keeps the order of
+ * sortRoutes.
+ */
+function doneNewestFirst(rows: RouteOverviewRow[]): RouteOverviewRow[] {
+  const open = rows.filter((r) => r.effective_status !== "done");
+  const done = rows
+    .filter((r) => r.effective_status === "done")
+    .sort((a, b) => (b.finished_at ?? b.ends_on ?? "").localeCompare(a.finished_at ?? a.ends_on ?? ""));
+  return [...open, ...done];
 }

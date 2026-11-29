@@ -42,8 +42,8 @@ async function Lists() {
     <div className="space-y-6">
       <p className="max-w-3xl text-sm text-muted">
         The choice lists of Sales: Leads, Contacts, Pipeline, the call lists, the call screen and the lead page all use them.
-        Rename an option, explain it, change the order or hide it. Category and the rejection reasons can get extra options; the statuses
-        and call outcomes drive the rules, so those keep their options. Pipeline stages and routes stay fixed. Own columns
+        Rename an option, explain it, change the order or hide it. Category, the rejection reasons, signal types and route types can get extra
+        options; the statuses and call outcomes drive the rules, so those keep their options. Pipeline stages stay fixed. Own columns
         are under General, Fields. Signal types: the first is the strongest. Prio is no longer used: the score sets the order.
       </p>
       <Card>

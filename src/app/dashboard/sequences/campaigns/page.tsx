@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { CampaignList } from "@/components/campaigns/campaign-list";
 import { NewCampaignForm } from "@/components/campaigns/campaign-controls";
@@ -16,12 +15,15 @@ export const metadata: Metadata = {
 export default function Page({ searchParams }: PageProps<"/dashboard/sequences/campaigns">) {
   return (
     <>
-      <Link href="/dashboard/sequences" className="mb-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted hover:text-brand-700">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        Sequences
-      </Link>
+      <p className="mb-4 rounded-xl border border-border bg-surface px-4 py-2 text-sm text-muted">
+        Everything is on{" "}
+        <Link href="/dashboard/routes" className="font-semibold text-brand-600 hover:text-brand-800">
+          Routes
+        </Link>
+        : every campaign and sequence has its own route there.
+      </p>
       <PageHeader
-        eyebrow="Sales"
+        eyebrow="Sales, Routes"
         title="Campaigns"
         description="Mail campaigns in Instantly and LinkedIn campaigns in Seleqt: which run, which leads are in them and who replied. A lead is in one running campaign at a time; when a campaign ends without a reply the lead is free again."
       />

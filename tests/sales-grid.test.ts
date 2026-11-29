@@ -66,7 +66,8 @@ test("column parsers validate what is typed or pasted", () => {
   assert.deepEqual(segment.parse!("b"), { value: "B" });
   assert.ok("error" in segment.parse!("saas"));
   const status = companyColumns.find((c) => c.key === "lead_status")!;
-  assert.deepEqual(status.parse!("In sequence"), { value: "in_sequence" });
+  // in_sequence is shown as In outreach (Routes, 30 november 2026).
+  assert.deepEqual(status.parse!("In outreach"), { value: "in_sequence" });
   assert.deepEqual(status.parse!("Nu niet"), { value: "nu_niet" });
   assert.ok("error" in status.parse!("Review"), "review is gone");
   assert.ok("error" in status.parse!(""));

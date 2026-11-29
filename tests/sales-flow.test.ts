@@ -112,6 +112,7 @@ test("applyChoiceLists puts the configured options and parser on prio and status
     call_outcome: mergeChoices("call_outcome", []),
     reject_reason: mergeChoices("reject_reason", []),
     signal_type: mergeChoices("signal_type", []),
+    route_type: mergeChoices("route_type", []),
   };
   // Prio left the Leads table (leadregels, deel 5); a column on the prio field still gets the list.
   const prioColumn = { key: "prio", label: "Prio", type: "select" as const, field: "prio", entity: "company" as const, get: () => null };

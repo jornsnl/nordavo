@@ -1,7 +1,17 @@
-// Running routes: the outreach that runs now. Pure, safe for client
-// components: the page, the server actions, the MCP tools and the tests share
-// these rules.
+// Routes: the outreach that runs now, in one place (Sequences and Running
+// routes merged, 30 november 2026, 20261130000000_routes_merged.sql). Pure,
+// safe for client components: the page, the server actions, the MCP tools and
+// the tests share these rules.
 //
+// A route is one batch of companies in one place, of a route type (a choice
+// list with built in types and your own). A linked route takes its companies
+// from its campaign, sequence or call list; any other route has companies of
+// its own (sales_route_members). When it ends (end date passed or campaign
+// finished) the daily job stops the outreach and the route waits on status
+// to_process. Only when it is marked processed (sales_process_route) do the
+// companies without a reply get after_end, and the route is done.
+//
+// History:
 // Deel B (27 november 2026, 20261127010000_sales_routes.sql) made a hand kept
 // table. Since 29 november 2026 (20261129020000_sales_routes_linked.sql) a
 // route can be linked to exactly one campaign (Instantly or Seleqt), portal
@@ -13,26 +23,40 @@
 
 import { z } from "zod";
 
-export const ROUTE_CHANNELS = ["call", "mail", "linkedin", "other"] as const;
-export type RouteChannel = (typeof ROUTE_CHANNELS)[number];
-export const ROUTE_STATUSES = ["planned", "running", "paused", "done"] as const;
+/** The built in route types; Settings, Sales lists adds your own (list_key route_type). */
+export const ROUTE_TYPES = ["instantly", "seleqt", "own_call", "max_numbers", "max_call", "excel", "sequence", "other"] as const;
+export type BuiltinRouteType = (typeof ROUTE_TYPES)[number];
+/** A built in type or one of your own (a short value like "partner_intro"). */
+export type RouteType = string;
+export const ROUTE_STATUSES = ["planned", "running", "paused", "to_process", "done"] as const;
 export type RouteStatus = (typeof ROUTE_STATUSES)[number];
+/** The statuses a person picks; done comes only from processing. */
+export const ROUTE_PICKABLE_STATUSES = ["planned", "running", "paused", "to_process"] as const;
 export type RouteSource = "handmatig" | "claude" | "system";
-export const ROUTE_AFTER_END = ["cooled_down", "free", "next_route"] as const;
+export const ROUTE_AFTER_END = ["cooled_down", "free", "next_route", "leave"] as const;
 export type RouteAfterEnd = (typeof ROUTE_AFTER_END)[number];
 export type RouteLinkKind = "campaign" | "sequence" | "call_list";
 
-export const routeChannelLabels: Record<RouteChannel, string> = {
-  call: "Calling",
-  mail: "Mail",
-  linkedin: "LinkedIn",
-  other: "Other",
-};
+export const routeTypeChoices: { value: BuiltinRouteType; label: string; tone: "neutral" | "brand" | "accent" | "success" | "warning" | "danger"; description: string }[] = [
+  { value: "instantly", label: "Instantly (mail)", tone: "brand", description: "A mail campaign in Instantly" },
+  { value: "seleqt", label: "Seleqt (LinkedIn)", tone: "brand", description: "A LinkedIn campaign in Seleqt" },
+  { value: "own_call", label: "Calling myself", tone: "accent", description: "You call them yourself" },
+  { value: "max_numbers", label: "Max: find numbers", tone: "warning", description: "A CSV to Max to find phone numbers; the list comes back" },
+  { value: "max_call", label: "Max: calling", tone: "accent", description: "Max or Noord50 calls them" },
+  { value: "excel", label: "Excel or CSV", tone: "neutral", description: "Kept in a file outside the portal" },
+  { value: "sequence", label: "Portal sequence", tone: "neutral", description: "A sequence of the portal" },
+  { value: "other", label: "Other", tone: "neutral", description: "Anything else" },
+];
+
+export const routeTypeLabels: Record<BuiltinRouteType, string> = Object.fromEntries(
+  routeTypeChoices.map((c) => [c.value, c.label]),
+) as Record<BuiltinRouteType, string>;
 
 export const routeStatusLabels: Record<RouteStatus, string> = {
   planned: "Planned",
   running: "Running",
   paused: "Paused",
+  to_process: "To process",
   done: "Done",
 };
 
@@ -40,13 +64,15 @@ export const routeAfterEndLabels: Record<RouteAfterEnd, string> = {
   cooled_down: "Cooled down",
   free: "Free",
   next_route: "Next route",
+  leave: "Leave as they are",
 };
 
 /** What each choice does to the leads without a reply, for tooltips and the MCP. */
 export const routeAfterEndHelp: Record<RouteAfterEnd, string> = {
   cooled_down: "Bucket free and lead status cooled down; ready again after a week",
   free: "Bucket free and lead status ready, at once",
-  next_route: "Into the campaign, sequence or call list of the next route; cooled down when that is not possible",
+  next_route: "Into the next route (its campaign, sequence or call list, or its own companies); cooled down when that is not possible",
+  leave: "Nothing happens to them; you decide later",
 };
 
 export const routeLinkLabels: Record<RouteLinkKind, string> = {
@@ -58,7 +84,7 @@ export const routeLinkLabels: Record<RouteLinkKind, string> = {
 export type SalesRouteRow = {
   id: string;
   name: string;
-  channel: RouteChannel | null;
+  route_type: RouteType | null;
   status: RouteStatus | null;
   started_on: string | null;
   ends_on: string | null;
@@ -74,7 +100,9 @@ export type SalesRouteRow = {
   view_id: string | null;
   after_end: RouteAfterEnd;
   next_route_id: string | null;
-  /** Set by the daily run when the route ended (sales_finish_routes). */
+  /** When the outreach stopped (end date passed or campaign finished): waits to be processed. */
+  stopped_at: string | null;
+  /** Set when the route was marked processed (sales_process_route). */
   finished_at: string | null;
   finish_result: RouteFinishResult | null;
   created_at: string;
@@ -92,6 +120,13 @@ export type RouteFinishResult = {
   moved: number;
   cooled_down: number;
   freed: number;
+  /** after_end leave: left as they were. */
+  left?: number;
+  /** Open replies when it was processed (forced when more than 0). */
+  open_replies?: number;
+  forced?: boolean;
+  processed_by?: string | null;
+  processed_source?: RouteSource;
   skipped: { company_id: string; name: string; reason: string }[];
   fallbacks: { company_id: string; name: string; reason: string }[];
 };
@@ -103,13 +138,19 @@ export type RouteOverviewRow = SalesRouteRow & {
   /** The status of the campaign or sequence itself. */
   link_status: string | null;
   link_provider: string | null;
-  /** A campaign route follows the campaign; a finished route is done; else the status by hand. */
+  /** Done once processed; to_process once stopped; a campaign route follows the campaign; else the status by hand. */
   effective_status: RouteStatus | null;
-  /** Companies: from the link, or company_count by hand without a link. */
+  /** Companies: from the link or its own, else company_count by hand (counted_by_hand). */
   lead_count: number | null;
-  /** Only for a linked route. */
+  /** Companies from the link or its own (0 when kept by hand). */
+  company_total: number;
+  /** No link and no companies of its own: lead_count is the number by hand. */
+  counted_by_hand: boolean;
+  /** Null when counted by hand. */
   running_count: number | null;
   reply_count: number | null;
+  /** Replies that still wait for a person: these block processing unless forced. */
+  open_reply_count: number | null;
   next_route_name: string | null;
 };
 
@@ -117,7 +158,7 @@ export type RouteOverviewRow = SalesRouteRow & {
 export type RouteFields = Pick<
   SalesRouteRow,
   | "name"
-  | "channel"
+  | "route_type"
   | "status"
   | "started_on"
   | "ends_on"
@@ -151,8 +192,11 @@ const optionalId = z.guid({ error: "Unknown id." }).nullable();
 /** Every field but the name may be left empty (null). The name is required. */
 export const routeFieldSchemas = {
   name: z.string().trim().min(1, { error: "Give the route a name." }).max(200, { error: "Use at most 200 characters." }),
-  channel: z.enum(ROUTE_CHANNELS).nullable(),
-  status: z.enum(ROUTE_STATUSES).nullable(),
+  route_type: z
+    .string()
+    .regex(/^[a-z0-9_]{1,40}$/, { error: "Pick a route type from the list." })
+    .nullable(),
+  status: z.enum(ROUTE_PICKABLE_STATUSES, { error: "Mark the route as processed to make it done." }).nullable(),
   started_on: date.nullable(),
   ends_on: date.nullable(),
   company_count: z.number().int().min(0).max(1_000_000).nullable(),
@@ -169,7 +213,7 @@ export const routeFieldSchemas = {
 
 export const newRouteSchema = z.object({
   name: routeFieldSchemas.name,
-  channel: routeFieldSchemas.channel.optional(),
+  route_type: routeFieldSchemas.route_type.optional(),
   status: routeFieldSchemas.status.optional(),
   started_on: routeFieldSchemas.started_on.optional(),
   ends_on: routeFieldSchemas.ends_on.optional(),
@@ -225,8 +269,8 @@ export function nextActionOverdue(
   return Boolean(route.next_action_on) && status !== "done" && (route.next_action_on as string) < today;
 }
 
-/** Running first, then planned, paused, no status, and done last. */
-const statusOrder: Record<RouteStatus | "none", number> = { running: 0, planned: 1, paused: 2, none: 3, done: 4 };
+/** To process first (you are at turn), then running, planned, paused, no status, and done last. */
+const statusOrder: Record<RouteStatus | "none", number> = { to_process: 0, running: 1, planned: 2, paused: 3, none: 4, done: 5 };
 
 type Sortable = Pick<SalesRouteRow, "status" | "ends_on" | "name"> & { effective_status?: RouteStatus | null };
 
@@ -269,6 +313,36 @@ export function linkValue(row: Pick<SalesRouteRow, "campaign_id" | "sequence_id"
   if (row.sequence_id) return `sequence:${row.sequence_id}`;
   if (row.view_id) return `call_list:${row.view_id}`;
   return "";
+}
+
+/** The label of a route type: built in, from the list (Settings), or the value itself. */
+export function routeTypeLabel(value: string | null | undefined, options?: { value: string; label: string }[]): string {
+  if (!value) return "";
+  return options?.find((o) => o.value === value)?.label ?? routeTypeLabels[value as BuiltinRouteType] ?? value;
+}
+
+/** Whether companies can be added to the route itself: not linked and not done. */
+export function routeTakesCompanies(route: Pick<SalesRouteRow, "campaign_id" | "sequence_id" | "view_id" | "finished_at">): boolean {
+  return routeLinkCount(route) === 0 && !route.finished_at;
+}
+
+/** Whether a route can be marked processed: not done yet. */
+export function routeCanProcess(route: Pick<SalesRouteRow, "finished_at">): boolean {
+  return !route.finished_at;
+}
+
+/** Lines of pasted text (domains, URLs, mail addresses, names) to clean, unique lookup keys. */
+export function parseCompanyLines(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(/[\n,;\t]+/)) {
+    let v = raw.trim().toLowerCase();
+    if (!v) continue;
+    v = v.replace(/^mailto:/, "");
+    if (v.includes("@")) v = v.split("@").pop() ?? v;
+    v = v.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#].*$/, "");
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
 }
 
 /** The lead page text for a campaign, sequence or route that got a reply: Julius takes it over by hand. */

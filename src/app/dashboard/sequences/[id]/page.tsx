@@ -39,11 +39,11 @@ export default function Page({ params }: PageProps<"/dashboard/sequences/[id]">)
   return (
     <>
       <Link
-        href="/dashboard/sequences"
+        href="/dashboard/routes"
         className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-brand-700 pointer-coarse:mb-2 pointer-coarse:min-h-11"
       >
         <ArrowLeft className="size-4" aria-hidden="true" />
-        All sequences
+        Routes
       </Link>
       <Suspense fallback={<DetailSkeleton />}>
         <Detail params={params} />

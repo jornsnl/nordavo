@@ -31,7 +31,8 @@ export type ChoiceListKey =
   | "contact_status"
   | "call_outcome"
   | "reject_reason"
-  | "signal_type";
+  | "signal_type"
+  | "route_type";
 
 export type CampaignMemberRow = {
   id: string;
@@ -79,7 +80,7 @@ export type CallRejectionRow = {
 export type OccupancyRow = {
   company_id: string;
   contact_id: string | null;
-  kind: "campaign" | "sequence" | "caller" | "call_list";
+  kind: "campaign" | "sequence" | "caller" | "call_list" | "route";
   channel: string;
   provider: string;
   label: string;
