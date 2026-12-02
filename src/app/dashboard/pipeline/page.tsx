@@ -16,7 +16,7 @@ export default function Page({ searchParams }: PageProps<"/dashboard/pipeline">)
       <PageHeader
         eyebrow="Sales"
         title="Pipeline"
-        description="Your warm leads: companies you were in touch with that need follow up, in 9 stages. Lost and Parked can be chosen from any stage. Vacancy drafted, profiles sent, candidate interviews and won follow from the recruitment data where they can."
+        description="Your warm leads: companies you were in touch with that need follow up, in 9 stages. Lost and Parked can be chosen from any stage. Vacancy drafted, profiles sent, candidate interviews and won follow from the recruitment data where they can. Call and follow up on the Pipeline sheet with Work the pipeline."
         actions={<AddToPipelineButton />}
       />
       <Suspense fallback={<Skeleton className="mb-6 h-20 w-full" />}>

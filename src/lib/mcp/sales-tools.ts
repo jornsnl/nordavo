@@ -1187,7 +1187,7 @@ function registerSalesWriteTools(server: McpServer, ctx: McpToolContext) {
         company_id: idSchema.optional(),
         contact_id: idSchema.optional(),
         partner_id: idSchema.optional().describe("A contact moment with a partner."),
-        channel: z.enum(["bellen", "mail", "linkedin", "meeting"]),
+        channel: z.enum(["bellen", "mail", "linkedin", "whatsapp", "meeting"]),
         type: z.enum(["contact", "reply", "note", "meeting"]).default("contact"),
         outcome: activityOutcome.optional(),
         direction: z.enum(["inbound", "outbound"]).optional(),

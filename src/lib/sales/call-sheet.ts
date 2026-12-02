@@ -9,6 +9,8 @@
 import { cleanDescription, currentOpeningLine, parseRedFlags } from "@/lib/sales/call-brief";
 import { outcomeName } from "@/lib/sales/timeline";
 import { daysOnline, onlineSince } from "@/lib/sales/vacancies";
+import { dueGroup, endOfWeek, isCloseToMoney } from "@/lib/sales/pipeline-work";
+import { labelOf, pipelineStages } from "@/lib/sales/labels";
 
 export type SheetVacancy = {
   title: string | null;
@@ -30,6 +32,8 @@ export type SheetCompany = {
   /** What was agreed to do next (companies.next_action), for "interested without a next step". */
   nextAction?: string | null;
   nextActionDate?: string | null;
+  /** companies.pipeline_stage: where a warm lead stands (null for a cold lead). */
+  pipelineStage?: string | null;
 };
 
 export type SheetContact = {
@@ -111,6 +115,8 @@ export type SheetRow = {
   lastBy: string | null;
   nextAction: string | null;
   nextActionDate: string | null;
+  /** The pipeline stage of the company, or null for a cold lead. */
+  stage: string | null;
 };
 
 /** Days online, counted like the Vacancies block of the call screen (Amsterdam days, from the posted date or else the day first seen). */
@@ -195,6 +201,7 @@ export function buildSheetRows(
         lastBy: latest.byCompany.get(c.company_id)?.by ?? null,
         nextAction: company.nextAction?.trim() || null,
         nextActionDate: company.nextActionDate ?? null,
+        stage: company.pipelineStage ?? null,
       },
     ];
   });
@@ -230,6 +237,8 @@ export type SheetCompanyRow = {
   generalPhone: string | null;
   nextAction: string | null;
   nextActionDate: string | null;
+  /** The pipeline stage of the company, or null for a cold lead. */
+  stage: string | null;
   /** All contacts of the company, the ones to call first on top. */
   contacts: SheetRow[];
   /** The contact to open and hold when the row is opened: the first one that can be called, else the first. */
@@ -271,6 +280,7 @@ export function groupSheetRows(rows: SheetRow[]): SheetCompanyRow[] {
       generalPhone: first.generalPhone,
       nextAction: first.nextAction,
       nextActionDate: first.nextActionDate,
+      stage: first.stage,
       contacts: ordered,
       leadContactId: first.contactId,
       attempts: contacts.reduce((n, c) => n + c.attempts, 0),
@@ -294,15 +304,33 @@ export const sheetFilters = [
   { value: "callback_today", label: "Call back today" },
   { value: "no_answer", label: "No answer, 1 or 2 times" },
   { value: "interested", label: "Interested, no next step" },
+  // The Pipeline sheet (december 2026).
+  { value: "overdue", label: "Overdue" },
+  { value: "due_today", label: "Today" },
+  { value: "this_week", label: "Up to this week" },
+  { value: "close_to_money", label: "Close to money" },
+  { value: "has_vacancies", label: "Open vacancies" },
 ] as const;
 
 export type SheetFilter = (typeof sheetFilters)[number]["value"];
+
+/** The filter buttons of a sheet: a call list keeps its own, the Pipeline sheet gets the ones about the next action. */
+export function sheetFiltersFor(kind: "list" | "pipeline"): (typeof sheetFilters)[number][] {
+  const values: SheetFilter[] =
+    kind === "pipeline"
+      ? ["all", "overdue", "due_today", "this_week", "close_to_money", "has_vacancies", "callable"]
+      : ["all", "callable", "callback_today", "no_answer", "interested"];
+  return values.map((v) => sheetFilters.find((f) => f.value === v)!);
+}
 
 /**
  * Whether a company row passes a filter. today is YYYY-MM-DD.
  * Call back today: a call back date of today or earlier (a missed one still counts).
  * No answer, 1 or 2 times: a contact whose last call was No answer and who was called once or twice.
  * Interested, no next step: the last outcome is Reached: interested and no next action is set.
+ * Overdue, Today, Up to this week: the next action date of the company (up to this week includes overdue and today).
+ * Close to money: stage Agreed + starter fee paid, Profiles sent or Candidate interviews.
+ * Open vacancies: at least one open vacancy is known.
  */
 export function matchesSheetFilter(row: SheetCompanyRow, filter: SheetFilter, today: string): boolean {
   switch (filter) {
@@ -314,6 +342,16 @@ export function matchesSheetFilter(row: SheetCompanyRow, filter: SheetFilter, to
       return row.contacts.some((c) => c.lastOutcome === "no_answer" && c.attempts >= 1 && c.attempts <= 2);
     case "interested":
       return row.lastOutcome === "reached_interested" && !row.nextAction;
+    case "overdue":
+      return dueGroup(row.nextActionDate, today) === "overdue";
+    case "due_today":
+      return dueGroup(row.nextActionDate, today) === "today";
+    case "this_week":
+      return Boolean(row.nextActionDate) && row.nextActionDate!.slice(0, 10) <= endOfWeek(today);
+    case "close_to_money":
+      return isCloseToMoney(row.stage);
+    case "has_vacancies":
+      return row.vacancyCount > 0;
     default:
       return true;
   }
@@ -341,6 +379,9 @@ export function sheetToTsv(rows: SheetRow[]): string {
     "Call back",
     "Last note",
     "Last called by",
+    "Stage",
+    "Next action",
+    "Next action date",
   ];
   const clean = (v: string | number | null) => (v === null ? "" : String(v).replace(/[\t\n\r]+/g, " "));
   return [
@@ -366,6 +407,9 @@ export function sheetToTsv(rows: SheetRow[]): string {
         r.callbackAt,
         r.lastNote,
         r.lastBy,
+        r.stage ? labelOf(pipelineStages, r.stage as (typeof pipelineStages)[number]["value"]) : null,
+        r.nextAction,
+        r.nextActionDate,
       ]
         .map(clean)
         .join("\t"),

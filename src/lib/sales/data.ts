@@ -140,7 +140,7 @@ export async function loadCompanyRows(db: Db, options: { pipelineOnly?: boolean 
 }
 
 /** Every contact, flat with the company fields the Contacts table and call lists use. */
-export async function loadContactRows(db: Db, options: { contactIds?: string[] } = {}): Promise<ContactRow[]> {
+export async function loadContactRows(db: Db, options: { contactIds?: string[]; companyId?: string } = {}): Promise<ContactRow[]> {
   const [contacts, callers, facts] = await Promise.all([
     allParallel((from, to) => {
       let q = db
@@ -153,6 +153,7 @@ export async function loadContactRows(db: Db, options: { contactIds?: string[] }
         .order("id", { ascending: true })
         .range(from, to);
       if (options.contactIds) q = q.in("id", options.contactIds.length > 0 ? options.contactIds : ["00000000-0000-0000-0000-000000000000"]);
+      if (options.companyId) q = q.eq("company_id", options.companyId);
       return q;
     }),
     db.from("callers").select("id, name"),

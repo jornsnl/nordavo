@@ -38,6 +38,7 @@ import { AssignCallersDialog, type CallerOption } from "@/components/calls/assig
 import type { ChoiceLists } from "@/lib/sales/choices";
 import { applyChoiceLists, customColumnDefs, flowColumnDefs, type CustomColumn } from "@/lib/sales/grid-extras";
 import { AddColumnDialog } from "./add-column-dialog";
+import { PipelineQuickFilters } from "./pipeline-filters";
 
 /** The Free column of the flow extras: "Only free" filters on it (grid-extras.ts). */
 const FREE_COLUMN = "flow_free";
@@ -560,6 +561,23 @@ export function SalesWorkspace({
           {pending ? ", saving" : ""}
         </span>
       </div>
+
+      {kind === "pipeline" && (
+        <PipelineQuickFilters
+          filters={config.filters}
+          owners={[...new Set((rows as CompanyRow[]).map((r) => r.owner_name).filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b, "nl"))}
+          views={views.map((v) => ({ id: v.id, name: v.name }))}
+          viewId={viewId}
+          onSelectView={selectView}
+          onSetFilter={setFilter}
+          onClear={() =>
+            setConfig((c) => ({
+              ...c,
+              filters: c.filters.filter((f) => !["pipeline_stage", "next_action_due", "owner_name", "open_vacancies_count"].includes(f.column)),
+            }))
+          }
+        />
+      )}
 
       <Chips
         filters={config.filters}

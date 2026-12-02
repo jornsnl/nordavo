@@ -4,7 +4,7 @@ import {
   buildSheetRows,
   groupSheetRows,
   matchesSheetFilter,
-  sheetFilters,
+  sheetFiltersFor,
   sheetToTsv,
   type SheetCall,
   type SheetCompany,
@@ -140,7 +140,7 @@ test("the filters: can call now, call back today, no answer once or twice, inter
   assert.deepEqual(ids("no_answer"), ["e"]);
   // Interested, but nothing agreed to do next.
   assert.deepEqual(ids("interested"), ["g"]);
-  assert.deepEqual(sheetFilters.map((f) => f.value), ["all", "callable", "callback_today", "no_answer", "interested"]);
+  assert.deepEqual(sheetFiltersFor("list").map((f) => f.value), ["all", "callable", "callback_today", "no_answer", "interested"]);
 });
 
 test("a no answer filter looks at the last outcome of the contact, not at an older one", () => {
@@ -163,8 +163,8 @@ test("Copy for Excel gives one line per contact with the new columns", () => {
   const tsv = sheetToTsv(rows.flatMap((r) => r.contacts)).split("\n");
   assert.equal(tsv.length, 2);
   assert.equal(tsv[0].split("\t").length, tsv[1].split("\t").length);
-  assert.ok(tsv[0].endsWith("Last outcome\tAttempts\tCall back\tLast note\tLast called by"));
-  assert.ok(tsv[1].endsWith("Call back\t1\t2026-11-18\tAsk for Eva\tSam"));
+  assert.ok(tsv[0].endsWith("Last outcome\tAttempts\tCall back\tLast note\tLast called by\tStage\tNext action\tNext action date"));
+  assert.ok(tsv[1].endsWith("Call back\t1\t2026-11-18\tAsk for Eva\tSam\t\t\t"));
 });
 
 test("outcome names read like the call screen", () => {

@@ -237,6 +237,7 @@ export const activityChannels: Option<ActivityChannel>[] = [
   { value: "bellen", label: "Call", tone: "brand" },
   { value: "mail", label: "Mail", tone: "brand" },
   { value: "linkedin", label: "LinkedIn", tone: "brand" },
+  { value: "whatsapp", label: "WhatsApp", tone: "brand" },
   { value: "meeting", label: "Meeting", tone: "success" },
   { value: "system", label: "System", tone: "neutral" },
 ];
