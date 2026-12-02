@@ -22,6 +22,7 @@ import {
 import {
   claimSheetContact,
   logSheetCall,
+  logSheetTouch,
   reloadSheetRow,
   sheetHistory,
   sheetScopeFor,
@@ -31,6 +32,7 @@ import {
   type SheetLogged,
   type SheetReloaded,
   type SheetUndone,
+  type TouchLogged,
 } from "@/lib/sales/call-sheet-actions";
 import { createClient } from "@/lib/supabase/server";
 
@@ -134,16 +136,23 @@ export async function teamSheetHistory(companyId: string): Promise<SheetHistory>
   return sheetHistory(await teamActor(), companyId);
 }
 
-export async function logTeamSheetCall(listId: unknown, input: CallInput): Promise<SheetLogged> {
+export async function logTeamSheetCall(listId: unknown, input: CallInput, followUp?: unknown): Promise<SheetLogged> {
   const actor = await teamActor();
   const scope = sheetScopeFor(actor, listId);
-  return scope ? logSheetCall(actor, scope, input) : NO_LIST;
+  return scope ? logSheetCall(actor, scope, input, followUp) : NO_LIST;
 }
 
-export async function undoTeamSheetCall(listId: unknown, activityId: unknown): Promise<SheetUndone> {
+export async function undoTeamSheetCall(listId: unknown, activityId: unknown, before?: unknown): Promise<SheetUndone> {
   const actor = await teamActor();
   const scope = sheetScopeFor(actor, listId);
-  return scope ? undoSheetCall(actor, scope, typeof activityId === "string" ? activityId : "") : NO_LIST;
+  return scope ? undoSheetCall(actor, scope, typeof activityId === "string" ? activityId : "", before) : NO_LIST;
+}
+
+/** A WhatsApp or mail the team sent outside the portal, logged from the sheet. */
+export async function logTeamSheetTouch(listId: unknown, input: unknown): Promise<TouchLogged> {
+  const actor = await teamActor();
+  const scope = sheetScopeFor(actor, listId);
+  return scope ? logSheetTouch(actor, scope, input) : NO_LIST;
 }
 
 export async function reloadTeamSheetRow(listId: unknown, companyId: string): Promise<SheetReloaded> {

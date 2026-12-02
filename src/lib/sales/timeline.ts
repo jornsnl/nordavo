@@ -144,6 +144,7 @@ const channelNames: Record<string, string> = {
   bellen: "Call",
   mail: "Mail",
   linkedin: "LinkedIn",
+  whatsapp: "WhatsApp",
   meeting: "Meeting",
   system: "System",
 };

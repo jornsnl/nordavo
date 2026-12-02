@@ -100,6 +100,36 @@ Naast het belscherm staat elke bellijst ook als spreadsheet waarin je kunt werke
 
 Code: `src/lib/sales/call-sheet.ts` (rijen, filters, Excel), `call-sheet-data.ts` (laden), `call-sheet-actions.ts` (server acties), `src/components/calls/call-sheet.tsx`.
 
+### Pipeline sheet
+
+De warme leads bel je op de **Pipeline sheet**: de kaart **Pipeline** bovenaan Calls, **Work the pipeline**, of `/dashboard/calls?list=pipeline` (alleen het team, alleen als sheet; er is geen belscherm voor). Het is dezelfde sheet als bij een bellijst (`CallSheet` met `kind="pipeline"`), met deze verschillen (feedback Julius, december 2026):
+
+* **Wie erop staat.** Elk bedrijf in een werkende fase van de pipeline: Contact tot en met Candidate interviews. Won, Lost en Parked niet. Per bedrijf alle contacten, contact 1 (rol Main) bovenaan, dan op tier (`loadPipelineSheet` in `src/lib/sales/call-sheet-data.ts`). Een pipelinebedrijf zonder contactpersoon kan niet op de sheet; die staan in een melding boven de sheet met een link naar de lead.
+* **Wanneer te bellen.** Een bellijst slaat de pipeline over (`in_pipeline`); hier is dat juist de bedoeling. *Can call now* volgt verder dezelfde regels als de wachtrij (gesloten contact, vandaag al gebeld, terugbellen later, door iemand anders vastgehouden, uitgesloten, geen nummer), alleen de leadstatus, de bucket en own contact van een warm bedrijf blokkeren niet. Do not contact blokkeert wel (`pipelineBlockReason` in `queue.ts`).
+* **Groepen en volgorde.** Kopjes Overdue, Today, This week, Later en No next action, op de datum van de vervolgactie van het bedrijf. Binnen een groep eerst *close to money* (Agreed + starter fee paid, Profiles sent, Candidate interviews), dan de vroegste datum, dan de verste fase (`comparePipelineRows` in `src/lib/sales/pipeline-work.ts`).
+* **Filters.** All, Overdue, Today, Up to this week (ook te laat en vandaag), Close to money, Open vacancies en Can call now.
+* **Na elke uitkomst de volgende stap.** Ook No answer opent het venster, met als voorstel *Call again* op de volgende werkdag. Het venster vraagt onder *Next for (bedrijf)* de vervolgactie en de datum (verplicht, vandaag of later) en optioneel een nieuwe fase, ook Won of Lost (Lost: de notitie is de reden, verplicht). Call back zet de terugbelafspraak als vervolgactie; Reached: interested gebruikt zijn eigen volgende stap; Meeting planned en Do not contact vragen niets. Het gesprek wordt eerst opgeslagen (`sales_log_call`), daarna de vervolgactie en fase op het bedrijf (`logSheetCall` met `followUp` in `src/lib/sales/call-sheet-actions.ts`, regels in `followUpRule` en `followUpProblem`). Lukt dat tweede niet, dan blijft het gesprek staan en zegt een melding dat de vervolgactie op de pipelinepagina moet. **Undo** zet ook de vervolgactie, datum en fase terug zoals ze voor het gesprek waren. Een bedrijf dat naar Won of Lost gaat verdwijnt van de sheet.
+
+### Kolommen van de sheet
+
+Elke sheet (bellijst, Pipeline sheet en de sheet van een beller) leest van links naar rechts: wie, het verhaal tot nu toe, wat nu, en wat je invult.
+
+| Kolom | Wat |
+| --- | --- |
+| Company, Phone | Het bedrijf en het eerste te bellen nummer met de naam van het contact |
+| Stage | De pipelinefase (alleen als een bedrijf op de sheet er een heeft) |
+| Last outcome, Last note | De laatste uitkomst met datum en de laatste notitie |
+| Open roles, Vacancies | De open rollen en hoeveel |
+| Next action | De vervolgactie van het bedrijf met datum (rood als te laat, oranje vandaag), anders het terugbelmoment; op de Pipeline sheet *None set* als er niets staat |
+| Opening line, Links | Zoals voorheen |
+| Note, Status | Het notitieveld en of er nu gebeld kan worden |
+
+Attempts, Call back, Last called by en Days open staan standaard uit. **Columns** zet kolommen aan en uit; dat onthoudt de browser per soort sheet (localStorage). *Copy for Excel* houdt de oude volgorde en heeft Stage, Next action en Next action date achteraan.
+
+### WhatsApp en mail loggen
+
+Bij elk contact op een sheet van het team staan **WhatsApp sent** en **Mail sent**, en bij een mobiel nummer **Open WhatsApp** (een `wa.me` link). Een bericht loggen vraagt een korte notitie (optioneel) en zet één contactmoment in Activities: kanaal `whatsapp` of `mail`, type contact, uitgaand, uitkomst Sent (`logSheetTouch`). Het telt niet als belpoging en verandert verder niets. Het portaal leest WhatsApp niet; je logt zelf wat je stuurde. WhatsApp als kanaal komt uit de migratie `20261202000000_whatsapp_channel.sql`; ook op de leadpagina (Log activity) en via Claude (`log_activity`) kan het nu. Externe bellers hebben deze knoppen niet.
+
 ### Meeting planned en Cal.com
 
 Een afspraak telt pas als de boeking in Cal.com er is (migratie `20261125100000_meeting_booking_flow.sql`). De stappen:
