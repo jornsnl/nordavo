@@ -1,5 +1,6 @@
 // Labels and pure rules of the content module. The database enforces every
-// rule (supabase/migrations/20261120000000_content.sql); the functions here
+// rule (supabase/migrations/20261120000000_content.sql and the content
+// migrations after it, last 20261214000000_content_authors_equal.sql); the functions here
 // mirror them so the interface only offers what will work and says why
 // something is not possible yet. Safe for client components; unit tested in
 // tests/content.test.ts. The interface is in English.
@@ -23,7 +24,12 @@ export const LINKEDIN_LIMIT = 3000;
 
 export const contentRoles: { value: ContentRole; label: string; tone: Tone; description: string }[] = [
   { value: "admin", label: "Admin", tone: "accent", description: "Sees and manages every workspace." },
-  { value: "author", label: "Author", tone: "brand", description: "Owns the workspace. Writes and approves their own posts." },
+  {
+    value: "author",
+    label: "Author",
+    tone: "brand",
+    description: "Writes and approves every post of the workspace, like its owner. A workspace can have more than one author.",
+  },
   {
     value: "reviewer",
     label: "Reviewer",
@@ -165,14 +171,14 @@ export type StatusMove = { to: StatusDef; allowed: boolean; reason?: string };
 export function statusMoves({
   post,
   role,
-  userId,
   statuses,
   transitions,
   adminApprovalRequired,
 }: {
   post: PostForRules;
   role: ContentRole;
-  userId: string;
+  /** Not needed for the rules any more (every author approves); kept so callers stay the same. */
+  userId?: string;
   statuses: StatusDef[];
   transitions: Transition[];
   adminApprovalRequired: boolean;
@@ -181,7 +187,7 @@ export function statusMoves({
   const moves: StatusMove[] = [];
   for (const to of statuses) {
     if (to.key === post.status) continue;
-    const reason = blockedReason({ post, role, userId, to, transitions, adminApprovalRequired });
+    const reason = blockedReason({ post, role, to, transitions, adminApprovalRequired });
     // Steps the flow does not offer from here are left out entirely.
     if (reason === "not_next") continue;
     moves.push(reason ? { to, allowed: false, reason } : { to, allowed: true });
@@ -192,14 +198,12 @@ export function statusMoves({
 function blockedReason({
   post,
   role,
-  userId,
   to,
   transitions,
   adminApprovalRequired,
 }: {
   post: PostForRules;
   role: ContentRole;
-  userId: string;
   to: StatusDef;
   transitions: Transition[];
   adminApprovalRequired: boolean;
@@ -214,8 +218,8 @@ function blockedReason({
     }
   }
   if (to.key === "approved") {
-    // The reviewer approves too (feedback Julius); with admin approval required only an admin does.
-    if (role === "author" && post.authorId !== userId) return "Only the author can approve";
+    // Every author of the workspace and the reviewer approve (20261214000000);
+    // with admin approval required only an admin does.
     if (adminApprovalRequired && role !== "admin") return "Needs approval from an admin";
   }
   if (to.key === "scheduled") {
@@ -232,6 +236,23 @@ function blockedReason({
     if (!post.has7dResults) return "Fill in the 7 day results first";
   }
   return null;
+}
+
+/**
+ * Accepts and rejects suggestions on a post: an admin or any author of the
+ * workspace (content_private.owns_post since 20261214000000).
+ */
+export function canDecideSuggestions(role: ContentRole | null | undefined): boolean {
+  return role === "admin" || role === "author";
+}
+
+/**
+ * Changes, shares, merges and links an idea: its own writer, and an admin,
+ * every author and the reviewer of the workspace (policy on content_ideas).
+ */
+export function canChangeIdea(role: ContentRole | null | undefined, isMine: boolean): boolean {
+  if (!role || role === "viewer") return false;
+  return isMine || role === "admin" || role === "author" || role === "reviewer";
 }
 
 // ---------------------------------------------------------------------------

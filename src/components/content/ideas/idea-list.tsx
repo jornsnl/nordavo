@@ -11,7 +11,8 @@ import {
   updateIdeaAction,
 } from "@/app/content/actions/ideas";
 import type { IdeaItem, IdeaView } from "@/lib/content/ideas";
-import { ideaStatuses, type FieldDef } from "@/lib/content/rules";
+import { canChangeIdea, ideaStatuses, type FieldDef } from "@/lib/content/rules";
+import type { ContentRole } from "@/lib/content/database";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ export function IdeaList({
   slug,
   view,
   ideas,
-  isAdmin,
+  role,
   canCreatePosts,
   sources,
   fields,
@@ -40,7 +41,7 @@ export function IdeaList({
   slug: string;
   view: IdeaView;
   ideas: IdeaItem[];
-  isAdmin: boolean;
+  role: ContentRole;
   canCreatePosts: boolean;
   sources: Choice[];
   fields: FieldDef[];
@@ -51,7 +52,8 @@ export function IdeaList({
   const [merging, setMerging] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const mayChange = (idea: IdeaItem) => idea.isMine || isAdmin;
+  // Every author of the workspace changes every idea, like its owner (20261214000000).
+  const mayChange = (idea: IdeaItem) => canChangeIdea(role, idea.isMine);
   const selectable = ideas.filter((i) => mayChange(i) && i.status !== "converted" && !i.mergedInto);
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const act = (promise: Promise<unknown>) => startTransition(async () => void (await promise));

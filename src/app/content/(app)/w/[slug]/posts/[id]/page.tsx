@@ -20,7 +20,7 @@ import { ArchivePostButton } from "@/components/content/post/archive-post-button
 import { activeOptions, getContentWorkspace, requireContentUser, statusLabel } from "@/lib/content/data";
 import { getPostDetail, listSeriesChoices, mediaChoices, relationChoices } from "@/lib/content/posts";
 import { listSourceChoices } from "@/lib/content/ideas";
-import { activityText, statusMoves } from "@/lib/content/rules";
+import { activityText, canDecideSuggestions, statusMoves } from "@/lib/content/rules";
 import { formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Post" };
@@ -62,7 +62,8 @@ async function Post({ params }: { params: Promise<{ slug: string; id: string }> 
   const canEdit = role === "admin" || role === "author" || role === "reviewer";
   const canSuggest = canEdit && !isAuthor;
   const archived = Boolean(post.archived_at);
-  const canDecide = role === "admin" || (role === "author" && isAuthor);
+  // Every author of the workspace decides, not only the post's own author (20261214000000).
+  const canDecide = canDecideSuggestions(role);
   const locked = post.status === "published" || post.status === "measured";
   const moves = statusMoves({
     post: detail.rules,

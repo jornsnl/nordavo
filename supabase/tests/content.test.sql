@@ -10,6 +10,7 @@
 --   * someone other than the author editing an approved text sends it back
 --   * every status change is logged
 --   * suggestions are accepted by the author only; Claude only suggests
+--   * a second author has the rights of the owner (20261214000000)
 
 begin;
 
@@ -324,6 +325,65 @@ select pg_temp.check((select count(*) from public.content_activity where source 
 select pg_temp.check((select source from public.content_post_versions where post_id = (select id from t_cpost) order by version limit 1) = 'claude', 'versions name claude');
 select pg_temp.check((select bool_and(source = 'claude') from public.content_status_log where post_id = (select id from t_cpost)), 'status log names claude');
 select pg_temp.check((select count(*) from public.content_activity where source = 'claude' and post_id = (select id from t_rpost) and action = 'media_added') = 2, 'chosen media logged');
+
+-- ---------------------------------------------------------------------------
+-- A second author (20261214000000): the same rights as the owner
+-- ---------------------------------------------------------------------------
+
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000c0007', 'author2.c@example.nl', '{"full_name": "Second author"}');
+update public.profiles set role = 'member' where email = 'author2.c@example.nl';
+
+-- Julius adds her as author, writes a private idea and a post that goes to review.
+select pg_temp.act('julius.c@nordavo.nl');
+set role authenticated;
+insert into public.content_members (workspace_id, user_id, role)
+select id, '00000000-0000-0000-0000-0000000c0007', 'author' from public.content_workspaces where slug = 'julius';
+insert into public.content_ideas (id, workspace_id, text, is_private)
+select '00000000-0000-0000-0000-0000000ce003', id, 'Private: what I earned in my first year', true
+from public.content_workspaces where slug = 'julius';
+insert into public.content_posts (workspace_id, title, hook, body)
+select id, 'Owner post', 'We hired our first developer in India.', 'It went well.' from public.content_workspaces where slug = 'julius';
+update public.content_posts set status = 'in_review' where title = 'Owner post';
+reset role;
+select pg_temp.check((select author_id from public.content_posts where title = 'Owner post') = '00000000-0000-0000-0000-0000000c0001', 'the post is the owner''s');
+
+-- Sabine (reviewer) suggests a change on it.
+select pg_temp.act('sabine.c@example.nl');
+set role authenticated;
+insert into public.content_suggestions (post_id, field, start_offset, original_text, replacement_text, base_version)
+select id, 'hook', 3, 'hired', 'placed', 0 from public.content_posts where title = 'Owner post';
+reset role;
+
+select pg_temp.act('author2.c@example.nl');
+set role authenticated;
+-- She sees the private idea of the owner, changes it and links it to the post.
+select pg_temp.check((select count(*) from public.content_ideas where id = '00000000-0000-0000-0000-0000000ce003') = 1, 'second author sees a private idea of the owner');
+update public.content_ideas set text = 'Private: what we earned in the first year' where id = '00000000-0000-0000-0000-0000000ce003';
+select pg_temp.check((select text from public.content_ideas where id = '00000000-0000-0000-0000-0000000ce003') = 'Private: what we earned in the first year', 'second author changes an idea of the owner');
+insert into public.content_idea_posts (idea_id, post_id)
+select '00000000-0000-0000-0000-0000000ce003', id from public.content_posts where title = 'Owner post';
+delete from public.content_idea_posts where idea_id = '00000000-0000-0000-0000-0000000ce003';
+select pg_temp.check((select count(*) from public.content_idea_posts where idea_id = '00000000-0000-0000-0000-0000000ce003') = 0, 'second author links and unlinks an idea of the owner');
+-- She accepts the suggestion on the owner's post.
+select public.content_accept_suggestion((select s.id from public.content_suggestions s join public.content_posts p on p.id = s.post_id where p.title = 'Owner post'));
+select pg_temp.check((select hook from public.content_posts where title = 'Owner post') = 'We placed our first developer in India.', 'second author accepts a suggestion');
+-- She approves the owner's post, and a small fix afterwards keeps the approval.
+update public.content_posts set status = 'approved' where title = 'Owner post';
+select pg_temp.check((select approved_by from public.content_posts where title = 'Owner post') = '00000000-0000-0000-0000-0000000c0007', 'second author approves the owner''s post');
+update public.content_posts set body = 'It went very well.' where title = 'Owner post';
+select pg_temp.check((select status from public.content_posts where title = 'Owner post') = 'approved', 'an edit by the second author keeps the approval');
+-- She sees nothing of Floris' workspace and cannot change members.
+select pg_temp.check((select count(*) from public.content_posts p join public.content_workspaces w on w.id = p.workspace_id where w.slug = 'floris') = 0, 'second author stays in her workspace');
+update public.content_members set role = 'viewer' where user_id = '00000000-0000-0000-0000-0000000c0007';
+reset role;
+select pg_temp.check((select role from public.content_members where user_id = '00000000-0000-0000-0000-0000000c0007') = 'author', 'second author cannot change members');
+
+-- The viewer still does not see the private idea; the reviewer still cannot accept.
+select pg_temp.act('viewer.c@nordavo.nl');
+set role authenticated;
+select pg_temp.check((select count(*) from public.content_ideas where id = '00000000-0000-0000-0000-0000000ce003') = 0, 'viewer still cannot see private ideas');
+reset role;
 
 -- Hourly checks queue notifications and are idempotent.
 select set_config('request.jwt.claims', '{"role": "service_role"}', false);

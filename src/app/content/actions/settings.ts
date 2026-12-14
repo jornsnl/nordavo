@@ -29,7 +29,7 @@ function invalid(error: z.ZodError): ContentActionState {
 
 async function manage(slug: string) {
   const workspace = await getContentWorkspace(slug);
-  if (!workspace.canManage) throw new Error("Only the author of this workspace and admins can change its settings.");
+  if (!workspace.canManage) throw new Error("Only the authors of this workspace and admins can change its settings.");
   return { workspace, supabase: await createClient() };
 }
 
