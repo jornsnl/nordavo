@@ -5,6 +5,8 @@ import {
   addDays,
   averagesBy,
   bufferState,
+  canChangeIdea,
+  canDecideSuggestions,
   characterCount,
   cleanCustomFields,
   dueMeasurements,
@@ -75,13 +77,27 @@ test("status moves: the reviewer and the author approve, unless an admin has to"
   assert.ok(author.some((m) => m.to.key === "approved" && m.allowed));
   assert.ok(!author.some((m) => m.to.key === "published"), "not a next step from review");
 
-  const otherAuthor = moves({}, "author", "floris");
-  assert.equal(otherAuthor.find((m) => m.to.key === "approved")?.reason, "Only the author can approve");
+  // A second author of the workspace approves a post of the owner (20261214000000).
+  const secondAuthor = moves({}, "author", "sabine");
+  assert.ok(secondAuthor.some((m) => m.to.key === "approved" && m.allowed), "second author approves the owner's post");
+  assert.equal(moves({}, "author", "sabine", true).find((m) => m.to.key === "approved")?.reason, "Needs approval from an admin");
 
   const newEmployee = moves({}, "author", "julius", true);
   assert.equal(newEmployee.find((m) => m.to.key === "approved")?.reason, "Needs approval from an admin");
   assert.ok(moves({}, "admin", "jorn", true).some((m) => m.to.key === "approved" && m.allowed));
   assert.deepEqual(moves({}, "viewer"), []);
+});
+
+test("a second author has the rights of the owner: suggestions and ideas", () => {
+  assert.equal(canDecideSuggestions("author"), true, "every author accepts suggestions");
+  assert.equal(canDecideSuggestions("admin"), true);
+  assert.equal(canDecideSuggestions("reviewer"), false, "the reviewer still does not");
+  assert.equal(canDecideSuggestions("viewer"), false);
+  assert.equal(canChangeIdea("author", false), true, "an author changes an idea of the owner");
+  assert.equal(canChangeIdea("author", true), true);
+  assert.equal(canChangeIdea("reviewer", false), true, "the reviewer keeps her rights");
+  assert.equal(canChangeIdea("viewer", false), false);
+  assert.equal(canChangeIdea(null, true), false);
 });
 
 test("status moves: scheduling, publishing and measuring need their conditions", () => {

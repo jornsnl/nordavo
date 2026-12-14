@@ -267,7 +267,12 @@ export async function loadTodo(): Promise<Todo> {
   let author: AuthorTodo | null = null;
   if (authoring.length > 0) {
     const ids = new Set(authoring.map((w) => w.id));
-    const mine = posts.filter((p) => ids.has(p.workspaceId) && (p.authorId === user.id || p.authorId === null));
+    // Where you are an author, every post of the workspace is yours to act on,
+    // like the owner's (20261214000000). An admin who owns a workspace: their own posts.
+    const asAuthor = new Set(authoring.filter((w) => w.role === "author").map((w) => w.id));
+    const mine = posts.filter(
+      (p) => ids.has(p.workspaceId) && (asAuthor.has(p.workspaceId) || p.authorId === user.id || p.authorId === null),
+    );
     const open = mine.filter((p) => !DONE_STATUSES.includes(p.status));
     const [suggestions, images] = await Promise.all([
       countPending("content_suggestions", open.map((p) => p.id)),

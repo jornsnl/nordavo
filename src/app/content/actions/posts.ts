@@ -237,7 +237,7 @@ export async function rejectSuggestionAction(slug: string, postId: string, sugge
     .eq("status", "pending")
     .select("id");
   if (error) return { error: contentErrorMessage(error) };
-  if (!data?.length) return { error: "Only the author can reject suggestions." };
+  if (!data?.length) return { error: "Only an author of this workspace can reject suggestions." };
   refresh(slug, postId);
   return { ok: true, message: "Rejected" };
 }
@@ -256,7 +256,7 @@ export async function decideAllSuggestionsAction(slug: string, postId: string, a
   if (!accept) {
     const { data, error } = await supabase.from("content_suggestions").update({ status: "rejected" }).eq("post_id", postId).eq("status", "pending").select("id");
     if (error) return { error: contentErrorMessage(error) };
-    if (!data?.length) return { error: "Only the author can reject suggestions." };
+    if (!data?.length) return { error: "Only an author of this workspace can reject suggestions." };
     refresh(slug, postId);
     return { ok: true, message: `${data.length} rejected` };
   }

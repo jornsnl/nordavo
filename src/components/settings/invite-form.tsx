@@ -129,7 +129,7 @@ export function InviteForm({
               <Select id="invite_content_role" name="content_role" defaultValue="reviewer" disabled={!enabled} className="sm:w-60">
                 <option value="reviewer">Reviewer: edits, approves, schedules, publishes</option>
                 <option value="viewer">Viewer: reads only</option>
-                <option value="author">Author: writes their own posts</option>
+                <option value="author">Author: writes and approves every post, like the owner</option>
               </Select>
             </Field>
           </fieldset>

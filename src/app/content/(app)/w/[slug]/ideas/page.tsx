@@ -82,7 +82,7 @@ async function Ideas({
           slug={slug}
           view={view}
           ideas={ideas}
-          isAdmin={workspace.role === "admin" || workspace.role === "reviewer"}
+          role={workspace.role}
           canCreatePosts={canCapture || workspace.role === "reviewer"}
           sources={sources}
           fields={workspace.fields.idea.filter((f) => !f.archived)}
