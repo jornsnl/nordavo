@@ -10,7 +10,8 @@ import { TaskBoard } from "@/components/work/task-board";
 import { TaskCalendar } from "@/components/work/task-calendar";
 import { TaskTimeline } from "@/components/work/task-timeline";
 
-export type TaskLayout = "due" | "group" | "today" | "board" | "calendar" | "timeline";
+export type TaskLayout = "due" | "group" | "recent" | "today" | "board" | "calendar" | "timeline";
+
 
 /**
  * A task list as this device has it: the server's tasks with the changes
@@ -26,6 +27,7 @@ export function LiveTasks({
   showContext = true,
   title = "",
   description,
+  recentSince,
   empty,
 }: {
   tasks: TaskListItem[];
@@ -36,6 +38,8 @@ export function LiveTasks({
   /** For layout "group". */
   title?: string;
   description?: string;
+  /** For layout "recent": tasks made from this moment on are in "Just added". */
+  recentSince?: string;
   empty: ReactNode;
 }) {
   const live = useOfflineTasks(tasks, view);
@@ -47,6 +51,19 @@ export function LiveTasks({
   }
   if (live.length === 0) return empty;
   if (layout === "due") return <DueGroups tasks={live} timeZone={timeZone} showContext={showContext} />;
+  if (layout === "recent") {
+    // The inbox as a braindump (feedback Julius): newest first, the last 7 days on top.
+    const sorted = [...live].sort((a, b) => (b.createdAt ?? b.updatedAt).localeCompare(a.createdAt ?? a.updatedAt));
+    const since = recentSince ? Date.parse(recentSince) : Number.POSITIVE_INFINITY;
+    const recent = sorted.filter((t) => Date.parse(t.createdAt ?? t.updatedAt) >= since);
+    const older = sorted.filter((t) => Date.parse(t.createdAt ?? t.updatedAt) < since);
+    return (
+      <div className="space-y-4">
+        {recent.length > 0 && <TaskGroup title="Just added" description="Last 7 days, newest first" tasks={recent} timeZone={timeZone} showContext={showContext} />}
+        {older.length > 0 && <TaskGroup title={recent.length > 0 ? "Older in your inbox" : title} description={description} tasks={older} timeZone={timeZone} showContext={showContext} />}
+      </div>
+    );
+  }
   if (layout === "group") return <TaskGroup title={title} description={description} tasks={live} timeZone={timeZone} showContext={showContext} />;
   const overdue = live.filter((t) => dueState(t.dueAt, timeZone) === "overdue");
   const today = live.filter((t) => dueState(t.dueAt, timeZone) !== "overdue");

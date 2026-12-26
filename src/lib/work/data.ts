@@ -312,6 +312,8 @@ export type TaskListItem = {
   reviewerId: string | null;
   createdBy: string | null;
   updatedAt: string;
+  /** When the task was made (newest first in the inbox). Missing on records made before this field existed. */
+  createdAt?: string;
   completedAt: string | null;
   taskType: WorkTaskType | null;
   labels: string[];
@@ -326,7 +328,7 @@ export type TaskListItem = {
   record: TaskRecord | null;
 };
 
-const LIST_SELECT = `id, title, status, priority, due_at, parent_id, is_log, reviewer_id, created_by, updated_at,
+const LIST_SELECT = `id, title, status, priority, due_at, parent_id, is_log, reviewer_id, created_by, created_at, updated_at,
   completed_at, project_id, workspace_id, task_type, labels, start_on, estimate_minutes,
   project:work_projects!work_tasks_project_id_workspace_id_fkey(id, name),
   workspace:work_workspaces!work_tasks_workspace_id_fkey(id, name, slug),
@@ -344,6 +346,7 @@ type ListRow = {
   is_log: boolean;
   reviewer_id: string | null;
   created_by: string | null;
+  created_at: string;
   updated_at: string;
   completed_at: string | null;
   project_id: string;
@@ -379,6 +382,7 @@ async function toListItems(rows: ListRow[]): Promise<TaskListItem[]> {
       reviewerId: r.reviewer_id,
       createdBy: r.created_by,
       updatedAt: r.updated_at,
+      createdAt: r.created_at,
       completedAt: r.completed_at,
       taskType: r.task_type,
       labels: r.labels ?? [],

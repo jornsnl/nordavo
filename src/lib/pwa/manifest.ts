@@ -19,8 +19,9 @@ export const manifest: MetadataRoute.Manifest = {
   lang: "en",
   id: "/",
   // The root sends everyone to their own home: team to /dashboard,
-  // clients to /portal and Work guests to /work.
-  start_url: "/",
+  // clients to /portal and Work guests to /work. Opened from the app
+  // (from=app), the team lands in the Work inbox to braindump (feedback Julius).
+  start_url: "/?from=app",
   scope: "/",
   display: "standalone",
   orientation: "portrait",

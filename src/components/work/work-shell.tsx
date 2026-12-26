@@ -3,7 +3,7 @@
 import { Suspense, use, useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarClock, CheckCheck, ClipboardList, Megaphone, Menu, NotebookPen, Plus, Search, Settings, X, type LucideIcon } from "lucide-react";
+import { CalendarClock, CheckCheck, ClipboardList, Inbox, Megaphone, Menu, NotebookPen, Plus, Search, Settings, X, type LucideIcon } from "lucide-react";
 import { LogoMark } from "@/components/brand/logo";
 import { TabBar, TabButton, type TabItem } from "@/components/ui/tab-bar";
 import { useDrawer } from "@/components/ui/use-drawer";
@@ -17,8 +17,9 @@ import { PortalShortcuts } from "@/components/shortcuts/portal-shortcuts";
 const OFFLINE_PAGES = ["/work", "/work/add", "/work?view=board", "/work/log"];
 
 const tabs: TabItem[] = [
+  // The inbox first: a braindump with the newest tasks on top (feedback Julius).
+  { label: "Inbox", href: "/work/add", icon: Inbox },
   { label: "My tasks", href: "/work", icon: ClipboardList, match: (path) => path === "/work" },
-  { label: "Add", href: "/work/add", icon: Plus },
   { label: "Review", href: "/work?tab=review", icon: CheckCheck, match: () => false },
   { label: "Search", href: "/work/search", icon: Search },
 ];

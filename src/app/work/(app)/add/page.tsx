@@ -10,18 +10,25 @@ import { getInboxProjectId, listMyWorkspaces, listProjects, listProjectTasks, re
 import { openStatuses } from "@/lib/work/labels";
 import { quickAddProjects } from "@/lib/work/quick-add";
 
-export const metadata: Metadata = { title: "Add a task" };
+export const metadata: Metadata = { title: "Inbox" };
+
+/** Tasks made from this moment on show in "Just added". */
+function weekAgo() {
+  return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+}
 
 /**
  * Dump a task in one go (feedback Julius): open, type, Enter, done. The
  * field has the focus, the task goes to your inbox unless you pick another
  * project, and it works offline. Built for the home screen shortcut and a
- * narrow side panel (Sidepad), so nothing else is on the page.
+ * narrow side panel (Sidepad), so nothing else is on the page. The inbox
+ * below shows the newest first, with the last 7 days in "Just added", and
+ * this is where the app opens.
  */
 export default function AddTaskPage() {
   return (
     <>
-      <PageHeader eyebrow="Work" title="Add a task" description="Type and press Enter. It lands in your inbox; sort it later." />
+      <PageHeader eyebrow="Work" title="Inbox" description="Dump a task with a description. It lands in your inbox; sort it later." />
       <Suspense fallback={<ListSkeleton rows={3} />}>
         <AddTask />
       </Suspense>
@@ -44,7 +51,8 @@ async function AddTask() {
         <LiveTasks
           tasks={inbox}
           view={{ projectId: inboxProjectId, statuses: openStatuses }}
-          layout="group"
+          layout="recent"
+          recentSince={weekAgo()}
           title="In your inbox"
           description="Open a task to move it to a project"
           timeZone={user.timeZone}

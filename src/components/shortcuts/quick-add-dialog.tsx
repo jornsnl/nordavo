@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
 import { LoaderCircle, Plus } from "lucide-react";
 import { quickAddContextAction, quickAddPeopleAction, type QuickAddContext } from "@/app/work/quick-add-actions";
@@ -17,7 +17,8 @@ const peopleCache = new Map<string, Person[]>();
 
 /**
  * Quick add, like Todoist (feedback Julius): "q" from any screen opens this
- * small window. Type a title and press Enter: saved and closed. Date,
+ * small window. Type a title and press Enter: saved and closed. A
+ * description is optional (Shift+Enter for a new line in it). Date,
  * project and owner are optional; Esc closes without saving. It goes
  * through the offline outbox like the other quick adds, so it also works
  * without a connection.
@@ -27,6 +28,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
   const pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const detailsRef = useRef<HTMLTextAreaElement>(null);
   const [context, setContext] = useState<QuickAddContext | null>(cachedContext);
   const [failed, setFailed] = useState(false);
   // What you picked this time; null is the default (this page's project or the inbox, and you as owner).
@@ -98,6 +100,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
     if (!context || !me) return;
     const form = event.currentTarget;
     const title = titleRef.current?.value.trim() ?? "";
+    const description = detailsRef.current?.value.trim() ?? "";
     const project = context.projects.find((p) => p.id === projectId);
     if (!title || !project) {
       titleRef.current?.focus();
@@ -121,6 +124,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
       reviewerId: me.id,
       createdBy: me.id,
       updatedAt: now,
+      createdAt: now,
       completedAt: null,
       taskType: null,
       labels: [],
@@ -137,13 +141,21 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
     try {
       await submitTaskOp({
         op: "task.create",
-        payload: { id: taskId, project_id: project.id, title, assignees: owner ? [owner.id] : [], status: "todo", priority: "normal", due_at: dueAt },
+        payload: { id: taskId, project_id: project.id, title, ...(description ? { description } : {}), assignees: owner ? [owner.id] : [], status: "todo", priority: "normal", due_at: dueAt },
         record,
       });
       toast(navigator.onLine ? `Added "${title}" to ${project.name}.` : `Added "${title}" on this device. It is sent when you are back online.`);
     } catch {
       toast("This task could not be saved on this device.", { tone: "error" });
     }
+  }
+
+  // Enter in the description saves on a computer (Shift+Enter is a new line); on a phone Enter stays a new line.
+  function onDetailsKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
   }
 
   return (
@@ -175,6 +187,19 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
             enterKeyHint="done"
             placeholder="What needs to happen?"
             className="block w-full rounded-xl border border-border bg-white px-3.5 py-3 text-base text-ink outline-none placeholder:text-muted/60 focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+          />
+          <label htmlFor={`${id}-description`} className="sr-only">
+            Description
+          </label>
+          <textarea
+            ref={detailsRef}
+            id={`${id}-description`}
+            name="description"
+            rows={3}
+            maxLength={50000}
+            placeholder="Description (optional)"
+            onKeyDown={onDetailsKey}
+            className="block w-full resize-y rounded-xl border border-border bg-white px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted/60 focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
           />
           {failed ? (
             <p role="alert" className="text-sm text-danger">
