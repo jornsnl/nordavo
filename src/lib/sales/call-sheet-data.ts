@@ -2,9 +2,11 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { buildSheetRows, groupSheetRows, type SheetCall, type SheetCompany, type SheetCompanyRow, type SheetVacancy } from "@/lib/sales/call-sheet";
-import { loadViews } from "@/lib/sales/data";
-import { listContacts, loadListMembers, loadQueue, type LoadedQueue } from "@/lib/sales/queue";
+import { loadContactRows, loadViews } from "@/lib/sales/data";
+import { comparePipelineRows, isWorkStage } from "@/lib/sales/pipeline-work";
+import { listContacts, loadListMembers, loadQueue, loadRules, pipelineBlockReason } from "@/lib/sales/queue";
 import type { ContactRow } from "@/lib/sales/rows";
+import { amsterdamDate } from "@/lib/sales/status";
 import { vacancyKinds } from "@/lib/sales/signals";
 
 // Loaders of the call sheet (feedback Julius, 896704e2). The team sees every
@@ -21,7 +23,7 @@ async function companiesAndVacancies(db: Db, companyIds: string[]) {
   for (let i = 0; i < ids.length; i += 200) {
     const chunk = ids.slice(i, i + 200);
     const [co, sig] = await Promise.all([
-      db.from("companies").select("id, name, domain, website, linkedin_url, opening_line, red_flags, general_phone, description, next_action, next_action_date").in("id", chunk),
+      db.from("companies").select("id, name, domain, website, linkedin_url, opening_line, red_flags, general_phone, description, next_action, next_action_date, pipeline_stage").in("id", chunk),
       db
         .from("signals")
         .select("company_id, type, title, source_url, posted_at, first_seen_at, closed_at")
@@ -43,6 +45,7 @@ async function companiesAndVacancies(db: Db, companyIds: string[]) {
         description: c.description,
         nextAction: c.next_action,
         nextActionDate: c.next_action_date,
+        pipelineStage: c.pipeline_stage,
       });
     }
     // Without the closed_at column (older database) every signal counts as open.
@@ -109,20 +112,31 @@ async function loadWrongPhones(db: Db, companyIds: string[]): Promise<Set<string
   return out;
 }
 
+/** Contact 1 (role main) first, then by tier: who to call first at a warm lead. */
+const mainFirst = (a: ContactRow, b: ContactRow) => (a.role === "main" ? 0 : 1) - (b.role === "main" ? 0 : 1) || (a.tier ?? 9) - (b.tier ?? 9);
+
 /**
- * Company rows from a loaded queue: the companies of `lead` in their order, each with
- * every contact it has. callable are the contacts in the queue.
+ * Company rows: the companies of `lead` in their order, each with every
+ * contact it has (from all). callable are the contacts that can be called now.
  */
-async function companyRows(db: Db, queue: LoadedQueue, lead: ContactRow[], callable: Set<string>, onlyCompanies?: Set<string>): Promise<SheetCompanyRow[]> {
+async function companyRows(
+  db: Db,
+  all: Iterable<ContactRow>,
+  lead: ContactRow[],
+  callable: Set<string>,
+  onlyCompanies?: Set<string>,
+  order_: "tier" | "main_first" = "tier",
+): Promise<SheetCompanyRow[]> {
   const order: string[] = [];
   for (const c of lead) if (!order.includes(c.company_id) && (!onlyCompanies || onlyCompanies.has(c.company_id))) order.push(c.company_id);
   const wanted = new Set(order);
   const byCompany = new Map<string, ContactRow[]>();
-  for (const r of queue.rows.values()) {
+  for (const r of all) {
     if (wanted.has(r.company_id)) byCompany.set(r.company_id, [...(byCompany.get(r.company_id) ?? []), r]);
   }
-  // The contacts of a company as the call screen lists them: by tier.
-  const contacts = order.flatMap((id) => (byCompany.get(id) ?? []).sort((a, b) => (a.tier ?? 9) - (b.tier ?? 9)));
+  // The contacts of a company as the call screen lists them: by tier (the Pipeline sheet: contact 1 first).
+  const sort = order_ === "main_first" ? mainFirst : (a: ContactRow, b: ContactRow) => (a.tier ?? 9) - (b.tier ?? 9);
+  const contacts = order.flatMap((id) => (byCompany.get(id) ?? []).sort(sort));
   const [data, calls, wrong] = await Promise.all([companiesAndVacancies(db, order), loadCalls(db, order), loadWrongPhones(db, order)]);
   const rows = buildSheetRows(
     contacts.map((c) => ({ ...c, phone_wrong: wrong.has(c.id) })),
@@ -142,26 +156,71 @@ export async function loadListSheet(db: Db, listId: string, actorId: string): Pr
   if (!view) return null;
   const [members, queue] = await Promise.all([loadListMembers(db, [listId]), loadQueue(db, { kind: "list", listId }, { actorId })]);
   const contacts = listContacts([...queue.rows.values()], view.config, members.get(listId));
-  return { name: view.name, rows: await companyRows(db, queue, contacts, new Set(queue.entries.map((e) => e.contactId))) };
+  return { name: view.name, rows: await companyRows(db, queue.rows.values(), contacts, new Set(queue.entries.map((e) => e.contactId))) };
 }
 
 /** The queue of an external caller as a sheet: their companies in calling order. */
 export async function loadCallerSheet(db: Db, callerId: string, actorId: string): Promise<SheetCompanyRow[]> {
   const queue = await loadQueue(db, { kind: "caller", callerId }, { actorId });
   const contacts = queue.entries.map((e) => queue.rows.get(e.contactId)).filter((r): r is ContactRow => Boolean(r));
-  return companyRows(db, queue, contacts, new Set(contacts.map((c) => c.id)));
+  return companyRows(db, queue.rows.values(), contacts, new Set(contacts.map((c) => c.id)));
+}
+
+/** A pipeline company without a single contact person: it cannot be called from the sheet. */
+export type PipelineWithoutContact = { id: string; name: string };
+
+/**
+ * The Pipeline sheet (december 2026): every company in a working stage of the
+ * pipeline (not won, lost or parked) with all its contacts, contact 1 first,
+ * in the order of comparePipelineRows (overdue, today, this week, later, no
+ * date; close to money first). Callable follows pipelineBlockReason.
+ */
+export async function loadPipelineSheet(db: Db, actorId: string): Promise<{ rows: SheetCompanyRow[]; withoutContacts: PipelineWithoutContact[] }> {
+  const [rules, contactRows, companies] = await Promise.all([
+    loadRules(db, actorId, null, []),
+    loadContactRows(db),
+    db.from("companies").select("id, name, pipeline_stage").not("pipeline_stage", "is", null).limit(5000),
+  ]);
+  if (companies.error) throw new Error(companies.error.message);
+  const working = (companies.data ?? []).filter((c) => isWorkStage(c.pipeline_stage));
+  const ids = new Set(working.map((c) => c.id));
+  const lead = contactRows.filter((r) => ids.has(r.company_id));
+  const callable = new Set(lead.filter((r) => pipelineBlockReason(r, rules) === null).map((r) => r.id));
+  const rows = await companyRows(db, lead, lead, callable, undefined, "main_first");
+  const today = amsterdamDate();
+  rows.sort((a, b) => comparePipelineRows(a, b, today));
+  const withContact = new Set(rows.map((r) => r.companyId));
+  const withoutContacts = working
+    .filter((c) => !withContact.has(c.id))
+    .map((c) => ({ id: c.id, name: c.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "nl"));
+  return { rows, withoutContacts };
+}
+
+/** One company row of the Pipeline sheet again; null when it left the working stages. */
+async function reloadPipelineRow(db: Db, actorId: string, companyId: string): Promise<SheetCompanyRow | null> {
+  const [rules, company, contacts] = await Promise.all([
+    loadRules(db, actorId, null, []),
+    db.from("companies").select("pipeline_stage").eq("id", companyId).maybeSingle(),
+    loadContactRows(db, { companyId }),
+  ]);
+  if (!isWorkStage(company.data?.pipeline_stage)) return null;
+  const callable = new Set(contacts.filter((r) => pipelineBlockReason(r, rules) === null).map((r) => r.id));
+  const rows = await companyRows(db, contacts, contacts, callable, new Set([companyId]), "main_first");
+  return rows[0] ?? null;
 }
 
 /** One company row again after a change (an outcome, a contact), for the scope the person works in. */
 export async function reloadCompanyRow(
   db: Db,
-  scope: { kind: "list"; listId: string } | { kind: "caller"; callerId: string },
+  scope: { kind: "list"; listId: string } | { kind: "caller"; callerId: string } | { kind: "pipeline" },
   actorId: string,
   companyId: string,
 ): Promise<SheetCompanyRow | null> {
+  if (scope.kind === "pipeline") return reloadPipelineRow(db, actorId, companyId);
   const queue = await loadQueue(db, scope, { actorId });
   const lead = [...queue.rows.values()].filter((r) => r.company_id === companyId);
   const callable = new Set(queue.entries.map((e) => e.contactId));
-  const rows = await companyRows(db, queue, lead, callable, new Set([companyId]));
+  const rows = await companyRows(db, queue.rows.values(), lead, callable, new Set([companyId]));
   return rows[0] ?? null;
 }

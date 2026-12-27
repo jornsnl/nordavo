@@ -142,6 +142,19 @@ export function callBlockReason(row: ContactRow, rules: QueueRules): BlockReason
 }
 
 /**
+ * Why a contact of a company in the pipeline may not be called now, on the
+ * Pipeline sheet (december 2026): the rules of callBlockReason, except that
+ * being in the pipeline is the point here and the lead status of a warm lead
+ * does not block it. A company that is lost, parked, won or out of the
+ * pipeline is not on that sheet at all.
+ */
+export function pipelineBlockReason(row: ContactRow, rules: QueueRules): BlockReason | null {
+  if (row.company_lead_status === "do_not_contact") return "company_blocked";
+  const warm: ContactRow = { ...row, company_pipeline_stage: null, company_lead_status: "ready", company_bucket: null, company_own_contact: false };
+  return callBlockReason(warm, rules);
+}
+
+/**
  * The contacts of a call list, in the order of the saved view. Companies
  * that triage put on the list (memberCompanies) come after the matches, in
  * the same order, even when the view's filters would leave them out.
@@ -266,7 +279,7 @@ export function buildQueue(input: QueueInput, rules: QueueRules): QueueEntry[] {
 /** Which queue to build: an external caller's own, a call list, or the sequence calls due today. */
 export type QueueScope = { kind: "caller"; callerId: string } | { kind: "list"; listId: string } | { kind: "sequence" };
 
-async function loadRules(db: Db, actorId: string, callerId: string | null, exclude: string[]) {
+export async function loadRules(db: Db, actorId: string, callerId: string | null, exclude: string[]) {
   const [phones, suppressions] = await Promise.all([
     db.from("companies").select("id, general_phone").not("general_phone", "is", null).limit(20000),
     db.from("suppression").select("contact_id, company_id, email, scope").in("scope", ["alle_kanalen", "alleen_bellen"]).limit(20000),

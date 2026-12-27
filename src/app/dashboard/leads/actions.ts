@@ -161,7 +161,7 @@ export async function updateCompanyAction(
 const activitySchema = z
   .object({
     contact_id: z.guid().optional(),
-    channel: z.enum(["bellen", "mail", "linkedin", "meeting"], { error: "Choose a channel." }),
+    channel: z.enum(["bellen", "mail", "linkedin", "whatsapp", "meeting"], { error: "Choose a channel." }),
     outcome: z.enum(
       [
         "verstuurd",

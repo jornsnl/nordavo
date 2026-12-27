@@ -9,7 +9,8 @@ import { defaultNotNowDate, nextSteps, outcomeProblem, wrongPersonReasons, type 
 import type { CallOptions } from "@/lib/sales/call-session";
 import type { CallOutcome } from "@/lib/sales/database";
 import { todayIso } from "@/lib/format";
-import { WRONG_MOMENT } from "@/lib/sales/labels";
+import { WRONG_MOMENT, labelOf, pipelineStages } from "@/lib/sales/labels";
+import { defaultFollowUp, followUpProblem, followUpRule, followUpStages, type PipelineFollowUp } from "@/lib/sales/pipeline-work";
 
 // The small follow-up window of a call outcome (feedback Julius, 813e214d):
 // every outcome except No answer asks what it needs, and only Save logs the
@@ -37,8 +38,14 @@ export type OutcomeDialogProps = {
   error?: string;
   /** "side" opens the window as a panel against the right edge (the call sheet); the call screen keeps it centred. */
   placement?: "center" | "side";
+  /**
+   * The Pipeline sheet (december 2026): the company is a warm lead in this
+   * stage, so the window also asks the next action of the company (required
+   * for most outcomes) and can move it to another stage.
+   */
+  pipeline?: { stage: string | null };
   /** Called with everything filled in; the caller adds the contact and logs the call. */
-  onSave: (fields: OutcomeFields) => void;
+  onSave: (fields: OutcomeFields, followUp?: PipelineFollowUp) => void;
   onClose: () => void;
 };
 
@@ -78,7 +85,7 @@ export function OutcomeDialog({ outcome, outcomeLabel, contactName, companyName,
       description={`${contactName}${companyName ? ` at ${companyName}` : ""}`}
     >
       {/* Remounted per outcome, so a window never starts with the last one's answers. */}
-      {outcome && <OutcomeForm key={outcome} outcome={outcome} {...rest} />}
+      {outcome && <OutcomeForm key={outcome} outcome={outcome} companyName={companyName} {...rest} />}
     </Modal>
   );
 }
@@ -90,10 +97,15 @@ function OutcomeForm({
   initialNote = "",
   pending,
   error,
+  pipeline,
+  companyName,
   onSave,
   onClose,
-}: Omit<OutcomeDialogProps, "outcome" | "outcomeLabel" | "contactName" | "companyName" | "placement"> & { outcome: CallOutcome }) {
+}: Omit<OutcomeDialogProps, "outcome" | "outcomeLabel" | "contactName" | "placement"> & { outcome: CallOutcome }) {
   const today = todayIso();
+  const [followUp, setFollowUp] = useState<PipelineFollowUp>(() => ({ stage: null, ...defaultFollowUp(outcome, today) }));
+  const setFollow = (patch: Partial<PipelineFollowUp>) => setFollowUp((f) => ({ ...f, ...patch }));
+  const rule = followUpRule(outcome);
   const [fields, setFields] = useState<OutcomeFields>({
     outcome,
     note: initialNote,
@@ -115,9 +127,9 @@ function OutcomeForm({
       ...fields,
       until: (outcome === "reached_not_interested" && asksDate) || outcome === "not_now" ? fields.until : null,
     };
-    const found = outcomeProblem(ready, today);
+    const found = outcomeProblem(ready, today) ?? (pipeline ? followUpProblem(outcome, followUp, ready.note, today) : null);
     setProblem(found ?? undefined);
-    if (!found) onSave(ready);
+    if (!found) onSave(ready, pipeline ? followUp : undefined);
   }
 
   const note = (label = "Note (optional)", required = false) => (
@@ -342,7 +354,47 @@ function OutcomeForm({
         </>
       )}
 
-      {outcome === "no_answer" && note()}
+      {outcome === "no_answer" && note(pipeline && followUp.stage === "lost" ? "Note: why is it lost?" : undefined, Boolean(pipeline && followUp.stage === "lost"))}
+
+      {pipeline && rule !== "none" && (
+        <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/50 p-3">
+          <p className="text-sm font-semibold text-brand-900">Next for {companyName || "this company"}</p>
+          {rule === "required" && followUp.stage !== "lost" && followUp.stage !== "won" && (
+            <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+              <Field label="Next action" htmlFor="fu-action" required>
+                <Input
+                  id="fu-action"
+                  maxLength={500}
+                  value={followUp.nextAction ?? ""}
+                  onChange={(e) => setFollow({ nextAction: e.target.value })}
+                  placeholder="For example: call Pieter about the profiles"
+                />
+              </Field>
+              <Field label="On" htmlFor="fu-date" required>
+                <Input id="fu-date" type="date" min={today} value={followUp.nextActionDate ?? ""} onChange={(e) => setFollow({ nextActionDate: e.target.value || null })} />
+              </Field>
+            </div>
+          )}
+          {rule === "derived" && <p className="text-xs text-muted">The call back becomes the next action of the company, with its date.</p>}
+          {rule === "own" && <p className="text-xs text-muted">The next step and its date above become the next action of the company.</p>}
+          <Field
+            label="Stage"
+            htmlFor="fu-stage"
+            hint={followUp.stage === "lost" ? "Lost needs a reason: write it in the note." : "Only change it when this call moved the company."}
+          >
+            <Select id="fu-stage" value={followUp.stage ?? ""} onChange={(e) => setFollow({ stage: (e.target.value || null) as PipelineFollowUp["stage"] })}>
+              <option value="">Keep: {pipeline.stage ? labelOf(pipelineStages, pipeline.stage as (typeof pipelineStages)[number]["value"]) : "no stage"}</option>
+              {followUpStages
+                .filter((st) => st !== pipeline.stage)
+                .map((st) => (
+                  <option key={st} value={st}>
+                    {labelOf(pipelineStages, st)}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+        </div>
+      )}
 
       <FormMessage error={problem ?? error} />
 

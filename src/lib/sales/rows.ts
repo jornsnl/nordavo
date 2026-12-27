@@ -9,6 +9,8 @@ import { contactStatuses, contactTiers, icpDecisions } from "@/lib/labels";
 import { companyCategories, contactRoles, contactRouteOptions, leadStatuses, parseRoute, pipelineStages, tierMeanings } from "@/lib/sales/labels";
 import { scoreGroup, scoreGroups, segments } from "@/lib/sales/score";
 import type { VacancyFacts } from "@/lib/sales/vacancies";
+import { dueGroup, dueGroups } from "@/lib/sales/pipeline-work";
+import { todayIso } from "@/lib/format";
 
 export type PrimaryContact = {
   id: string;
@@ -312,6 +314,8 @@ export const pipelineColumns: ColumnDef<CompanyRow>[] = [
   companyColumn("last_activity_at"),
   companyColumn("next_action"),
   { key: "next_action_date", label: "Next action date", type: "date", field: "next_action_date", entity: "company", width: 130, defaultVisible: true, get: (r) => r.next_action_date, parse: date },
+  // When the next action is due, counted from today (the quick filter of the pipeline page, december 2026).
+  { key: "next_action_due", label: "Next action due", type: "select", options: dueGroups.map((g) => ({ value: g.value, label: g.label })), width: 130, defaultVisible: false, get: (r) => dueGroup(r.next_action_date, todayIso()) },
   { key: "owner_name", label: "Owner", type: "text", width: 140, defaultVisible: true, get: (r) => r.owner_name },
   { key: "open_vacancies_count", label: "Open vacancies", type: "number", width: 110, defaultVisible: true, get: (r) => r.open_vacancies.length },
   { key: "open_vacancies", label: "Roles (days open)", type: "text", width: 240, defaultVisible: true, get: (r) => vacancySummary(r.open_vacancies) },

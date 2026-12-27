@@ -75,6 +75,21 @@ Regels:
 - De oude fase Intake done heet nu Vacancy drafted (migratie `20261122000000_pipeline_stages.sql`).
 - OnePageCRM is vervangen door deze pipeline; de sync (S9) is weg.
 
+### Overzicht en werken (december 2026)
+
+De pipeline is het overzicht; bellen en opvolgen gebeurt op de **Pipeline sheet** in Calls (zie [calls.md](calls.md#pipeline-sheet)).
+
+Boven de tabel en het bord staat een vaste filterbalk (`src/components/sales/pipeline-filters.tsx`):
+
+- **Views**: de opgeslagen weergaves van de pipeline als tabbladen (All en elke weergave).
+- **Next action**: Overdue, Today, This week, Later en No next action, op de datum van de vervolgactie. Dat is de kolom *Next action due* (standaard verborgen), uitgerekend vanaf vandaag (`dueGroup` in `src/lib/sales/pipeline-work.ts`; de week loopt van maandag tot en met zondag).
+- **Stage**: per fase aan en uit, en **Close to money** (Agreed + starter fee paid, Profiles sent en Candidate interviews).
+- **Owner**: iedereen, één eigenaar of geen eigenaar.
+- **Vacancies**: met of zonder open vacatures.
+- **Work the pipeline** opent de Pipeline sheet.
+
+Elke knop zet een gewoon kolomfilter (dezelfde als via een kolomkop), dus het staat ook in de chips eronder en gaat mee met **Save as view**. **Clear filters** haalt alleen de filters van de balk weg.
+
 ## Contacten
 
 - **Rol en tier**: per bedrijf één Main (de primaire contactpersoon, `is_primary`, die krijgt een sequence als er geen contact is gekozen), daarna Backup (in de database `reserve`) en de rest Extra. Een nieuw contact zonder rol wordt Main als het bedrijf er nog geen heeft, anders Backup, anders Extra; iemand Main maken (in de tabel, op de leadpagina of via Claude) zet de oude Main op Backup (trigger `contacts_roles`). Zonder tier krijgt een contact de tier van de functie (`contact_tier_for_title`: 1 CTO of head of engineering of data, 2 eigenaar of directeur, 3 recruiter of HR). De migratie `20261123310000_leads_links_roles.sql` gaf bestaande contacten (allemaal Main zonder tier) zo hun tier, en per bedrijf Main, Backup en Extra op volgorde van primair, tier en nummer; bedrijven met precies één Main bleven zoals ze waren. Claude geeft rol en tier mee bij `add_contact`, `upsert_companies` en `update_contacts`.

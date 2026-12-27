@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowLeft, BarChart3, ListChecks, Phone, Route, Sheet } from "lucide-react";
+import { ArrowLeft, BarChart3, Flame, ListChecks, Phone, Route, Sheet } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { CallScreen } from "@/components/calls/call-screen";
 import { CallSheet } from "@/components/calls/call-sheet";
 import { ViewSwitch } from "@/components/calls/view-switch";
-import { loadListSheet } from "@/lib/sales/call-sheet-data";
+import { loadListSheet, loadPipelineSheet } from "@/lib/sales/call-sheet-data";
+import { dueGroup, workStages } from "@/lib/sales/pipeline-work";
+import { amsterdamDate } from "@/lib/sales/status";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { ListSkeleton } from "@/components/ui/skeleton";
@@ -25,6 +27,7 @@ import {
   finishTeamBooking,
   logTeamCall,
   logTeamSheetCall,
+  logTeamSheetTouch,
   markTeamPhone,
   releaseTeamCall,
   reloadTeamSheetRow,
@@ -47,7 +50,7 @@ export default function Page({ searchParams }: PageProps<"/dashboard/calls">) {
       <PageHeader
         eyebrow="Sales"
         title="Calls"
-        description="Call through a call list or the sequence calls due today. Every outcome is saved at once and the next contact opens."
+        description="Call your warm leads on the Pipeline sheet, or a call list and the sequence calls due today. Every outcome is saved at once."
       />
       <Suspense fallback={<ListSkeleton rows={4} />}>
         <Calls searchParams={searchParams} />
@@ -64,6 +67,66 @@ async function Calls({ searchParams }: { searchParams: PageProps<"/dashboard/cal
   const list = typeof params.list === "string" ? params.list : undefined;
   const db = await createClient();
   const views = await loadViews(db, "contacts", { callListsOnly: true });
+
+  if (list === "pipeline") {
+    const [sheet, profile, outcomes, options, bookingLinks] = await Promise.all([
+      loadPipelineSheet(db, user.id),
+      db.from("profiles").select("dial_template").eq("id", user.id).maybeSingle(),
+      loadOutcomeButtons(db),
+      callOptions({ db, callerId: null, actorId: user.id }),
+      loadBookingLinks(db),
+    ]);
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/dashboard/calls" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted hover:text-brand-700">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            All lists
+          </Link>
+          <p className="font-display text-base font-semibold text-brand-900">Pipeline</p>
+          <ButtonLink href="/dashboard/pipeline" variant="secondary" size="sm">
+            Pipeline overview
+          </ButtonLink>
+        </div>
+        {sheet.withoutContacts.length > 0 && (
+          <p className="rounded-xl border border-amber-600/20 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {sheet.withoutContacts.length} {sheet.withoutContacts.length === 1 ? "company in the pipeline has" : "companies in the pipeline have"} no contact
+            person, so {sheet.withoutContacts.length === 1 ? "it is" : "they are"} not on this sheet:{" "}
+            {sheet.withoutContacts.slice(0, 8).map((c, i) => (
+              <span key={c.id}>
+                {i > 0 && ", "}
+                <Link href={`/dashboard/leads/${c.id}`} className="font-medium underline">
+                  {c.name}
+                </Link>
+              </span>
+            ))}
+            {sheet.withoutContacts.length > 8 && ` and ${sheet.withoutContacts.length - 8} more`}.
+          </p>
+        )}
+        <CallSheet
+          kind="pipeline"
+          rows={sheet.rows}
+          dialTemplate={profile.error ? null : (profile.data?.dial_template ?? null)}
+          leadLinks
+          callHref={null}
+          outcomes={outcomes}
+          options={options}
+          booking={bookingLinks.length > 0 ? { links: bookingLinks, callerId: null } : null}
+          actions={{
+            startBooking: startTeamBooking,
+            claim: claimTeamSheetContact,
+            release: releaseTeamCall,
+            log: logTeamSheetCall.bind(null, "pipeline"),
+            undo: undoTeamSheetCall.bind(null, "pipeline"),
+            history: teamSheetHistory,
+            reload: reloadTeamSheetRow.bind(null, "pipeline"),
+            touch: logTeamSheetTouch.bind(null, "pipeline"),
+            contacts: { edit: editTeamContact, markPhone: markTeamPhone, add: addTeamContact },
+          }}
+        />
+      </div>
+    );
+  }
 
   const scope: QueueScope | null =
     list === "sequence"
@@ -109,6 +172,7 @@ async function Calls({ searchParams }: { searchParams: PageProps<"/dashboard/cal
               undo: undoTeamSheetCall.bind(null, scope.listId),
               history: teamSheetHistory,
               reload: reloadTeamSheetRow.bind(null, scope.listId),
+              touch: logTeamSheetTouch.bind(null, scope.listId),
               contacts: { edit: editTeamContact, markPhone: markTeamPhone, add: addTeamContact },
             }}
           />
@@ -156,14 +220,42 @@ async function Calls({ searchParams }: { searchParams: PageProps<"/dashboard/cal
     );
   }
 
-  const counts = await countCallLists(
-    db,
-    views.map((v) => ({ id: v.id, name: v.name, config: v.config })),
-    user.id,
-  );
+  const [counts, pipelineCompanies] = await Promise.all([
+    countCallLists(
+      db,
+      views.map((v) => ({ id: v.id, name: v.name, config: v.config })),
+      user.id,
+    ),
+    db.from("companies").select("next_action_date").in("pipeline_stage", workStages).limit(5000),
+  ]);
+  const today = amsterdamDate();
+  const pipelineDue = (pipelineCompanies.data ?? []).filter((c) => ["overdue", "today"].includes(dueGroup(c.next_action_date, today))).length;
+  const pipelineTotal = pipelineCompanies.data?.length ?? 0;
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardBody className="flex flex-wrap items-center justify-between gap-4 py-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-900">
+              <Flame className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-medium text-ink">Pipeline</p>
+              <p className="text-sm text-muted">
+                {pipelineTotal === 0
+                  ? "No warm leads in the pipeline"
+                  : `${pipelineDue} due today or overdue · ${pipelineTotal} warm ${pipelineTotal === 1 ? "lead" : "leads"}`}
+              </p>
+            </div>
+          </div>
+          <ButtonLink href="/dashboard/calls?list=pipeline" variant={pipelineDue ? "primary" : "secondary"} className="max-sm:w-full">
+            <Sheet aria-hidden="true" />
+            Work the pipeline
+          </ButtonLink>
+        </CardBody>
+      </Card>
+
       <Card>
         <CardBody className="flex flex-wrap items-center justify-between gap-4 py-5">
           <div className="flex min-w-0 items-center gap-3">

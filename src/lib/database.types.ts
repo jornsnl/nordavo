@@ -166,7 +166,7 @@ export type SignalType =
   | "overig";
 export type SignalSource = "linkedin" | "indeed" | "overig" | "import" | "apify" | "prospeo";
 export type CampaignChannel = "bellen" | "mail" | "linkedin";
-export type ActivityChannel = "bellen" | "mail" | "linkedin" | "meeting" | "system";
+export type ActivityChannel = "bellen" | "mail" | "linkedin" | "whatsapp" | "meeting" | "system";
 export type ActivityOutcome =
   | "verstuurd"
   | "geen_gehoor"
