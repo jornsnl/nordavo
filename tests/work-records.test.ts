@@ -191,3 +191,52 @@ test("a task the token owner cannot open is not found", async () => {
   assert.match(result.text, /not found/);
   assert.equal(rpcCalls.some((c) => c.fn === "work_set_status"), false);
 });
+
+test("create_task with parent_id makes a subtask in the parent's project", async () => {
+  const PARENT = "00000000-0000-4000-8000-0000000000b9";
+  const { db, rpcCalls } = fakeDb(
+    {
+      work_tasks: [{ ...taskRow, id: PARENT }],
+      work_task_assignees: [{ task_id: TASK, user_id: OWNER }],
+      profiles: [{ id: OWNER, full_name: "Julius", email: "julius@nordavo.nl" }],
+      work_projects: [{ id: taskRow.project_id, name: "Prive taken Julius" }],
+    },
+    { work_api_can_view_task: { data: true, error: null }, work_create_task: { data: TASK, error: null } },
+  );
+  const { isError, text } = await callTool(db, "create_task", { title: "AI uitdagingen doornemen met Jorn", parent_id: PARENT });
+  assert.equal(isError, false, text);
+  const call = rpcCalls.find((c) => c.fn === "work_create_task");
+  assert.ok(call, "work_create_task is called");
+  assert.equal(call.args.p_parent, PARENT);
+  assert.equal(call.args.p_project, taskRow.project_id);
+  assert.equal(call.args.p_actor, OWNER);
+  assert.ok(!rpcCalls.some((c) => c.fn === "work_create_record_task"));
+  assert.equal(JSON.parse(text).parent_id, PARENT);
+
+  const linked = await callTool(db, "create_task", { title: "x", parent_id: PARENT, entity_type: "client", entity_id: CLIENT });
+  assert.equal(linked.isError, true);
+});
+
+test("get_task returns the whole description, subtasks and comments", async () => {
+  const long = "x".repeat(1200);
+  const { db } = fakeDb(
+    {
+      work_tasks: [{ ...taskRow, description: long, parent_id: null }],
+      work_comments: [{ id: "c1", body: "Extra punt", kind: "comment", author_id: OWNER, created_at: "2026-12-28T20:00:00Z" }],
+      work_task_assignees: [{ task_id: TASK, user_id: OWNER }],
+      profiles: [{ id: OWNER, full_name: "Julius", email: "julius@nordavo.nl" }],
+      work_projects: [{ id: taskRow.project_id, name: "Prive taken Julius" }],
+    },
+    { work_api_can_view_task: { data: true, error: null } },
+  );
+  const { isError, text } = await callTool(db, "get_task", { id: TASK });
+  assert.equal(isError, false, text);
+  const body = JSON.parse(text);
+  assert.equal(body.description.length, 1200);
+  assert.equal(body.comments[0].body, "Extra punt");
+  assert.equal(body.comments[0].author, "Julius");
+  assert.ok(Array.isArray(body.subtasks));
+
+  const hidden = fakeDb({ work_tasks: [taskRow] }, { work_api_can_view_task: { data: false, error: null } });
+  assert.equal((await callTool(hidden.db, "get_task", { id: TASK })).isError, true);
+});

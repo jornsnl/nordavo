@@ -22,7 +22,7 @@ import {
   type McpToolContext,
 } from "@/lib/mcp/shared";
 import { registerWriteTools } from "@/lib/mcp/write-tools";
-import { inboxProject, linkedWorkTasks, listWorkProjects, listWorkTasks, workTaskActivity } from "@/lib/mcp/work-tasks";
+import { getWorkTask, inboxProject, linkedWorkTasks, listWorkProjects, listWorkTasks, workTaskActivity } from "@/lib/mcp/work-tasks";
 import { talentPoolTop } from "@/lib/screening/talent-search";
 import { customFieldReader } from "@/lib/mcp/custom-field-tools";
 
@@ -741,7 +741,7 @@ function registerReadTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Tasks",
       description:
-        "List the Work tasks you can open, earliest deadline first, with owners, reviewer, workspace, project and the linked record (client, lead/company, partner, vacancy, candidate, application or placement). Filter on your own tasks (mine), status, due window, a workspace or project (list_work_projects; inbox for your inbox) or a linked record (entity_type with entity_id, for example partner). due_at is UTC; due_date is the day in Europe/Amsterdam.",
+        "List the Work tasks you can open, earliest deadline first, with owners, reviewer, workspace, project and the linked record (client, lead/company, partner, vacancy, candidate, application or placement). Filter on your own tasks (mine), status, due window, a workspace or project (list_work_projects; inbox for your inbox) or a linked record (entity_type with entity_id, for example partner). due_at is UTC; due_date is the day in Europe/Amsterdam. Descriptions are cut at 500 characters (description_clipped true): use get_task for the whole text, the subtasks and the comments, and always before you change a description.",
       inputSchema: {
         mine: z.boolean().default(false).describe("Only tasks the token owner is an owner of."),
         status: z
@@ -781,6 +781,22 @@ function registerReadTools(server: McpServer, ctx: McpToolContext) {
           offset,
         }),
       );
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  server.registerTool(
+    "get_task",
+    {
+      title: "Task",
+      description:
+        "One Work task in full: the whole description (not cut), its parent task, its subtasks and its comments, plus owners, reviewer, project and linked record. Read it before you change a description with update_task, so nothing is lost.",
+      inputSchema: { id: idSchema.describe("Task id.") },
+      annotations: READ_ONLY,
+    },
+    async ({ id }) => {
+      const task = await getWorkTask(db, ctx.userId, ctx.siteUrl, id);
+      return task ? ok(task) : fail("Task not found.");
     },
   );
 

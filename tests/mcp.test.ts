@@ -207,6 +207,7 @@ const READ_TOOLS = [
   "get_candidate",
   "get_client",
   "get_company",
+  "get_task",
   "get_vacancy",
   "list_candidates",
   "list_clients",

@@ -135,10 +135,11 @@ export function registerWriteTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Create task",
       description:
-        "Create a Work task. Pick the project with project_id (list_work_projects shows them, private workspaces and the inbox included). Without project_id: a task linked to a record (client, lead/company, partner, vacancy, candidate, application or placement) goes to the private project Portal records of the Nordavo team, any other task to the token owner's inbox. The token owner is the reviewer unless reviewer_id is given, and the owner unless assignee_ids is given. Example: 'write down that I have to call John of Barry' is one task linked to the existing partner (search first, entity_type partner), without making a lead or company. Only call after the user asked for it.",
+        "Create a Work task. Pick the project with project_id (list_work_projects shows them, private workspaces and the inbox included). Without project_id: a task linked to a record (client, lead/company, partner, vacancy, candidate, application or placement) goes to the private project Portal records of the Nordavo team, any other task to the token owner's inbox. With parent_id it becomes a subtask of that task, in the parent's project (project_id and a linked record are then not used). The token owner is the reviewer unless reviewer_id is given, and the owner unless assignee_ids is given. Example: 'write down that I have to call John of Barry' is one task linked to the existing partner (search first, entity_type partner), without making a lead or company. Only call after the user asked for it.",
       inputSchema: {
         title: z.string().trim().min(1).max(300),
-        description: z.string().max(5000).optional().describe("Markdown."),
+        description: z.string().max(50_000).optional().describe("Markdown."),
+        parent_id: idSchema.optional().describe("Make it a subtask of this task (list_tasks or get_task)."),
         project_id: z.union([idSchema, z.literal("inbox")]).optional().describe("The project (list_work_projects), or inbox."),
         priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
         due_date: z.iso.date().optional().describe("YYYY-MM-DD; the deadline becomes 17:00 Europe/Amsterdam that day."),
@@ -167,6 +168,35 @@ export function registerWriteTools(server: McpServer, ctx: McpToolContext) {
       const owners = [...new Set(input.assignee_ids?.length ? input.assignee_ids : [input.assignee_id ?? ctx.userId])];
       for (const owner of owners) {
         if (owner !== ctx.userId && !(await isStaffMember(db, owner))) return fail(`${owner} is not a Nordavo team member.`);
+      }
+
+      if (input.parent_id) {
+        if (entity_type) return fail("A subtask cannot be linked to a record. Link the parent task instead.");
+        const { data: visibleParent } = await db.rpc("work_api_can_view_task", { p_task: input.parent_id, p_user: ctx.userId });
+        if (!visibleParent) return fail("Parent task not found.");
+        const { data: parent } = await db.from("work_tasks").select("id, project_id").eq("id", input.parent_id).single();
+        if (!parent) return fail("Parent task not found.");
+        // work_create_task checks the rights in the project and acts as the token owner.
+        const { data: subId, error: subError } = await db.rpc("work_create_task", {
+          p_project: parent.project_id,
+          p_title: title,
+          p_description: description?.trim() || null,
+          p_priority: priority,
+          p_due_at: due_at ?? (due_date ? amsterdamDueAt(due_date) : null),
+          p_reviewer: input.reviewer_id ?? null,
+          p_assignees: owners,
+          p_parent: input.parent_id,
+          p_actor: ctx.userId,
+        });
+        if (subError || !subId) return fail(`Could not create the subtask: ${subError?.message ?? "no id returned"}`);
+        const subExtra = planningFields(input);
+        if (Object.keys(subExtra).length) {
+          const { error: updateError } = await db.rpc("work_update_task", { p_task: subId, p_fields: subExtra as Json, p_actor: ctx.userId });
+          if (updateError) return fail(`The subtask was created (${subId}), but not all fields were saved: ${updateError.message}`);
+        }
+        const { data: subRow } = await db.from("work_tasks").select("*").eq("id", subId).single();
+        const [createdSub] = subRow ? await shapeWorkTasks(db, [subRow], ctx.siteUrl) : [];
+        return ok({ created: createdSub ?? { id: subId }, parent_id: input.parent_id, url: recordUrl(ctx.siteUrl, "task", subId) });
       }
 
       let project: string | null = null;
@@ -215,7 +245,7 @@ export function registerWriteTools(server: McpServer, ctx: McpToolContext) {
       inputSchema: {
         id: idSchema.describe("Task id."),
         title: z.string().trim().min(1).max(300).optional(),
-        description: z.string().max(5000).nullable().optional().describe("Markdown; null clears it."),
+        description: z.string().max(50_000).nullable().optional().describe("Markdown; null clears it. Replaces the whole text: read it with get_task first."),
         priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
         due_date: z.iso.date().nullable().optional().describe("YYYY-MM-DD (17:00 Amsterdam), or null to clear."),
         due_at: z.iso.datetime({ offset: true }).optional().describe("Or an exact deadline."),

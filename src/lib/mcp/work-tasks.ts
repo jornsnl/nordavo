@@ -118,6 +118,8 @@ export async function shapeWorkTasks(db: McpDb, rows: WorkTaskRow[], siteUrl: st
       id: t.id,
       title: t.title,
       description: clip(t.description, 500),
+      description_clipped: Boolean(t.description && t.description.length > 500),
+      parent_id: t.parent_id ?? null,
       status: t.status,
       priority: t.priority,
       due_at: t.due_at,
@@ -149,6 +151,57 @@ export async function shapeWorkTasks(db: McpDb, rows: WorkTaskRow[], siteUrl: st
       url: `${base}/work/tasks/${t.id}`,
     };
   });
+}
+
+/**
+ * One Work task in full, for get_task: the whole description, its parent,
+ * its subtasks and its comments. list_tasks clips descriptions at 500
+ * characters; read a task here before you change its description.
+ */
+export async function getWorkTask(db: McpDb, userId: string, siteUrl: string, taskId: string) {
+  const { data: visible } = await db.rpc("work_api_can_view_task", { p_task: taskId, p_user: userId });
+  if (!visible) return null;
+  const { data: row, error } = await db.from("work_tasks").select("*").eq("id", taskId).single();
+  if (error || !row) return null;
+  const task = row as WorkTaskRow;
+
+  const [childRes, commentRes, parentRes] = await Promise.all([
+    db.from("work_tasks").select("*").eq("parent_id", taskId).is("archived_at", null).order("position"),
+    db.from("work_comments").select("id, body, kind, author_id, created_at").eq("task_id", taskId).order("created_at").limit(200),
+    task.parent_id
+      ? db.from("work_tasks").select("id, title").eq("id", task.parent_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  // Subtasks one by one: in "own tasks only" projects not every subtask may be visible.
+  const children: WorkTaskRow[] = [];
+  for (const child of (check(childRes, "subtasks") ?? []) as WorkTaskRow[]) {
+    const { data: ok } = await db.rpc("work_api_can_view_task", { p_task: child.id, p_user: userId });
+    if (ok) children.push(child);
+  }
+  const comments = (check(commentRes, "comments") ?? []) as { id: string; body: string; kind: string | null; author_id: string | null; created_at: string }[];
+  const authorIds = [...new Set(comments.flatMap((c) => (c.author_id ? [c.author_id] : [])))];
+  const authors = authorIds.length
+    ? check(await db.from("profiles").select("id, full_name, email").in("id", authorIds), "comment authors")
+    : [];
+  const authorName = new Map(authors.map((p) => [p.id, personName(p)]));
+
+  const [shaped] = await shapeWorkTasks(db, [task], siteUrl);
+  const subtasks = await shapeWorkTasks(db, children, siteUrl);
+  const base = siteUrl.replace(/\/$/, "");
+  const parent = parentRes.data as { id: string; title: string } | null;
+  return {
+    ...shaped,
+    description: task.description,
+    parent: parent ? { id: parent.id, title: parent.title, url: `${base}/work/tasks/${parent.id}` } : null,
+    subtasks: subtasks.map((s) => ({ ...s, description: clip(s.description, 300) })),
+    comments: comments.map((c) => ({
+      id: c.id,
+      body: c.body,
+      kind: c.kind,
+      author: c.author_id ? (authorName.get(c.author_id) ?? null) : null,
+      created_at: c.created_at,
+    })),
+  };
 }
 
 type WorkLogRow = {
