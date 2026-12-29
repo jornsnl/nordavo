@@ -238,6 +238,25 @@ export function AssessmentPanel({
           )}
         </div>
       </Section>
+
+      <Section
+        title="Final interview"
+        description="Overall rating after the last interview (for example by Floris), with the feedback."
+      >
+        <SectionForm section="final" applicationId={card.id} action={saveAssessment}>
+          {(errors) => (
+            <>
+              <ScoreInput id={`${id}-overall`} name="overall_score" label="Overall score" value={a?.overall_score ?? null} errors={errors} />
+              <Field label="By" htmlFor={`${id}-overall-by`} hint="Who gave the rating." error={errors.overall_by_name}>
+                <Input id={`${id}-overall-by`} name="overall_by_name" maxLength={200} defaultValue={a?.overall_by_name ?? ""} />
+              </Field>
+              <Field label="Feedback" htmlFor={`${id}-overall-feedback`} error={errors.overall_feedback}>
+                <Textarea id={`${id}-overall-feedback`} name="overall_feedback" rows={3} maxLength={5000} defaultValue={a?.overall_feedback ?? ""} />
+              </Field>
+            </>
+          )}
+        </SectionForm>
+      </Section>
     </div>
   );
 }

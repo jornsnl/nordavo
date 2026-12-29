@@ -113,9 +113,15 @@ const sectionSchema = z.discriminatedUnion("section", [
       .max(2000)
       .optional(),
   }),
+  z.object({
+    section: z.literal("final"),
+    overall_score: optionalScore(),
+    overall_feedback: text(5000),
+    overall_by_name: text(200),
+  }),
 ]);
 
-/** One section of the assessment in the card modal: video, screening call, interview or test. */
+/** One section of the assessment in the card modal: video, screening call, interview, test or final interview. */
 export async function saveAssessment(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireStaff();
   const values = formValues(formData);
@@ -160,6 +166,10 @@ export async function saveAssessment(_prev: ActionState, formData: FormData): Pr
     assessment.interviewer_id = interviewerId;
     assessment.interviewer_name = interviewerId ? null : (input.interviewer_name ?? null);
     assessment.interviewed_at = input.interviewed_on ? new Date(`${input.interviewed_on}T12:00:00Z`).toISOString() : now;
+  } else if (input.section === "final") {
+    assessment.overall_score = input.overall_score ?? null;
+    assessment.overall_feedback = input.overall_feedback ?? null;
+    assessment.overall_by_name = input.overall_by_name ?? null;
   } else {
     assessment.test_score = input.test_score ?? null;
     assessment.test_notes = input.test_notes ?? null;

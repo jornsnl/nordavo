@@ -59,6 +59,13 @@ const candidateSchema = z.object({
     .optional(),
   skills: z.string().max(2000, { error: "Too many skills." }).optional(),
   linkedin_url: httpUrl("LinkedIn link"),
+  github_url: httpUrl("GitHub link"),
+  github_score: z.coerce
+    .number({ error: "Enter a score from 0 to 100." })
+    .int({ error: "Enter a whole number from 0 to 100." })
+    .min(0, { error: "Enter a score from 0 to 100." })
+    .max(100, { error: "Enter a score from 0 to 100." })
+    .optional(),
   video_url: httpUrl("video link"),
   summary: z.string().max(5000, { error: "The summary is too long." }).optional(),
   status: z.enum(statusValues, { error: "Choose a status." }).default("available"),
@@ -176,6 +183,8 @@ export async function saveCandidate(_prev: ActionState, formData: FormData): Pro
     years_experience: input.years_experience ?? null,
     skills: [...new Set(parseList(input.skills))],
     linkedin_url: input.linkedin_url ?? null,
+    github_url: input.github_url ?? null,
+    github_score: input.github_score ?? null,
     video_url: input.video_url ?? null,
     summary: input.summary ?? null,
     status: input.status,

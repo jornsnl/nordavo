@@ -122,6 +122,9 @@ async function CandidateDetail({
   if (candidate.linkedin_url) {
     quickActions.push({ label: "LinkedIn", href: candidate.linkedin_url, icon: ExternalLink, external: true, ariaLabel: "LinkedIn profile" });
   }
+  if (candidate.github_url) {
+    quickActions.push({ label: "GitHub", href: candidate.github_url, icon: ExternalLink, external: true, ariaLabel: "GitHub" });
+  }
 
   const profileBlock = findBlock(layout, "profile");
   const skillsField = coreField(profileBlock, "skills", "Skills");
@@ -307,6 +310,19 @@ async function CandidateDetail({
                         </span>
                       )}
                     </li>
+                    {candidate.github_url ? (
+                      <li>
+                        <a
+                          href={candidate.github_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2 font-medium text-brand-700 hover:underline active:text-brand-900 pointer-coarse:min-h-10"
+                        >
+                          <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+                          GitHub{candidate.github_score !== null ? ` (score ${candidate.github_score}/100)` : ""}
+                        </a>
+                      </li>
+                    ) : null}
                   </ul>
                 </CardBody>
               </Card>

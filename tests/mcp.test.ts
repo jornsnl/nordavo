@@ -10,6 +10,7 @@ import { JOB_RUN_TOOLS } from "@/lib/mcp/job-run-tool";
 import { RECRUITMENT_AI_READ_TOOLS, RECRUITMENT_AI_WRITE_TOOLS } from "@/lib/mcp/recruitment-ai-tools";
 import { AI_REQUEST_READ_TOOLS, AI_REQUEST_WRITE_TOOLS } from "@/lib/mcp/ai-request-tools";
 import { CUSTOM_FIELD_READ_TOOLS, CUSTOM_FIELD_WRITE_TOOLS } from "@/lib/mcp/custom-field-tools";
+import { CANDIDATE_WRITE_TOOLS } from "@/lib/mcp/candidate-tools";
 import type { McpDb } from "@/lib/mcp/shared";
 import { amsterdamDate, check, checkOne, searchPattern } from "@/lib/mcp/shared";
 import {
@@ -264,6 +265,7 @@ test("a write token also gets the write tools", async () => {
         ...AI_REQUEST_WRITE_TOOLS,
         ...CUSTOM_FIELD_READ_TOOLS,
         ...CUSTOM_FIELD_WRITE_TOOLS,
+        ...CANDIDATE_WRITE_TOOLS,
         ...JOB_RUN_TOOLS,
         ...CONTENT_READ_TOOLS,
         ...CONTENT_WRITE_TOOLS,

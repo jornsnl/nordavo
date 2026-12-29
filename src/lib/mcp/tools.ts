@@ -34,7 +34,7 @@ const candidateStatus = z.enum(["available", "in_process", "parked", "placed", "
 
 /** Columns of an application Claude needs to judge and move candidates (brief 2.1 to 2.13). */
 const APPLICATION_PIPELINE_FIELDS =
-  "origin, source, form_sent_at, form_completed_at, cv_score, cv_verdict, video_score, interview_at, shortlisted_at, background_check_status, exit_from_stage, park_reason, park_until, parked_at, rejected_at, assessment:application_assessments(test_score, screening_tools, screening_communication_score, interview_rating)";
+  "origin, source, form_sent_at, form_completed_at, cv_score, cv_verdict, video_score, interview_at, shortlisted_at, background_check_status, exit_from_stage, park_reason, park_until, parked_at, rejected_at, assessment:application_assessments(test_score, screening_tools, screening_communication_score, interview_rating, overall_score, overall_by_name)";
 
 type PipelineFieldsRow = {
   origin: string;
@@ -57,6 +57,8 @@ type PipelineFieldsRow = {
     screening_tools: Json;
     screening_communication_score: number | null;
     interview_rating: number | null;
+    overall_score: number | null;
+    overall_by_name: string | null;
   } | null;
 };
 
@@ -74,6 +76,8 @@ function pipelineFields(a: PipelineFieldsRow) {
     screening_tools: a.assessment?.screening_tools ?? [],
     screening_communication_score: a.assessment?.screening_communication_score ?? null,
     interview_rating: a.assessment?.interview_rating ?? null,
+    overall_score: a.assessment?.overall_score ?? null,
+    overall_by_name: a.assessment?.overall_by_name ?? null,
     interview_at: a.interview_at,
     shortlisted: Boolean(a.shortlisted_at),
     background_check_status: a.background_check_status,
@@ -585,7 +589,7 @@ function registerReadTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Candidate",
       description:
-        "One candidate with profile, skills, topper mark (reason, when), park state, origin and source, all applications (vacancy, client, stage or the stage a parked or rejected one left, reason, CV, video, test and interview scores, screening tools, form, shortlist, background check, client decision), placements and latest notes.",
+        "One candidate with profile (also GitHub, English, availability, notice period, relocation and CTC in INR per year), skills, topper mark (reason, when), park state, origin and source, files stored in the portal (CV, video, assignments), all applications (vacancy, client, stage or the stage a parked or rejected one left, reason, CV, video, test and interview scores, screening tools, form, shortlist, background check, client decision), placements and latest notes.",
       inputSchema: { id: idSchema },
       annotations: READ_ONLY,
     },
@@ -594,7 +598,7 @@ function registerReadTools(server: McpServer, ctx: McpToolContext) {
         await db
           .from("candidates")
           .select(
-            "id, full_name, email, phone, location, current_title, years_experience, skills, linkedin_url, video_url, cv_path, summary, status, park_reason, parked_at, origin, source, is_topper, topper_reason, topper_at, created_at, custom_fields, owner:profiles!candidates_owner_id_fkey(full_name, email)",
+            "id, full_name, email, phone, location, current_title, current_company, years_experience, seniority, skills, employers, linkedin_url, github_url, github_score, video_url, cv_path, cv_text_status, summary, status, park_reason, parked_at, origin, source, is_topper, topper_reason, topper_at, english_level, availability, notice_period, willing_to_relocate, current_ctc_inr_year, expected_ctc_inr_year, profile_consent, created_at, custom_fields, owner:profiles!candidates_owner_id_fkey(full_name, email)",
           )
           .eq("id", id)
           .maybeSingle(),
@@ -602,7 +606,7 @@ function registerReadTools(server: McpServer, ctx: McpToolContext) {
       );
       if (!candidate || Array.isArray(candidate)) return fail("Candidate not found.");
 
-      const [applications, placements, notes] = await Promise.all([
+      const [applications, placements, notes, files] = await Promise.all([
         db
           .from("applications")
           .select(
@@ -618,6 +622,13 @@ function registerReadTools(server: McpServer, ctx: McpToolContext) {
           .order("start_date", { ascending: false })
           .limit(50),
         latestNotes(ctx, "candidate", id),
+        db
+          .from("attachments")
+          .select("id, kind, file_name, size_bytes, source_url, created_at")
+          .eq("entity_type", "candidate")
+          .eq("entity_id", id)
+          .order("created_at", { ascending: false })
+          .limit(50),
       ]);
 
       const { cv_path, owner, summary, ...rest } = candidate;
@@ -660,6 +671,8 @@ function registerReadTools(server: McpServer, ctx: McpToolContext) {
           custom_fields: placementFields(p.custom_fields),
         })),
         recent_notes: notes,
+        // Files stored in the portal (CV, intro video, assignments); source_url is where a copy came from.
+        files: check(files, "files"),
       });
     },
   );

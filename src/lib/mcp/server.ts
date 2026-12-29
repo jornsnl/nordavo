@@ -11,6 +11,7 @@ import { registerRecruitmentAiTools } from "@/lib/mcp/recruitment-ai-tools";
 import { registerAiRequestTools } from "@/lib/mcp/ai-request-tools";
 import { registerContentTools } from "@/lib/mcp/content-tools";
 import { registerCustomFieldTools } from "@/lib/mcp/custom-field-tools";
+import { registerCandidateTools } from "@/lib/mcp/candidate-tools";
 import { effectiveModules, portalModules } from "@/lib/modules";
 import { gateTools, levelSummary, mcpModules, type McpAccessLevels } from "@/lib/mcp/module-access";
 
@@ -44,6 +45,7 @@ function instructions(ctx: McpTokenContext, levels: McpAccessLevels) {
   if (modules.includes("recruitment")) {
     lines.push(
       "Matching and CV screening are done by you, not by the portal: list_match_requests, get_match_pool and save_matches (with save_search_brief) for matching; list_applications_to_score, get_cv_file, save_cv_text and save_cv_score for screening. Follow the instructions the tools return.",
+      "Importing candidates (hiring sheets, Excels, Airtable): upsert_candidates, then create_vacancy if needed, add_to_vacancy (stage, shortlist, pay), save_assessment (scores out of 10) and save_candidate_file (copies videos, CVs and assignments into the portal so candidates cannot delete them). A vacancy with the Working Style Profile on mails candidates at the shortlist: add_to_vacancy refuses it unless the user wants the invitations.",
     );
   }
   if (modules.includes("recruitment") || modules.includes("academy")) {
@@ -75,6 +77,7 @@ export function createNordavoMcpServer(ctx: McpTokenContext, db: McpDb, siteUrl:
   registerAiRequestTools(server, { ...ctx, db: scoped, siteUrl });
   registerJobRunTool(server, { ...ctx, db: scoped, siteUrl });
   registerCustomFieldTools(server, { ...ctx, db: scoped, siteUrl });
+  registerCandidateTools(server, { ...ctx, db: scoped, siteUrl });
   // Content has its own rights (content_api_*), independent of the portal modules.
   registerContentTools(server, { ...ctx, db, siteUrl });
   return real;

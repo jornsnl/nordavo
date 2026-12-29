@@ -20,7 +20,7 @@ export type McpWriteLevel = "read" | "suggest" | "write";
 export const mcpModules = [
   { value: "work", label: "Work", description: "Tasks: create, change, comment, move between projects." },
   { value: "sales", label: "Sales", description: "Companies, contacts, meetings, call lists, sequences and replies." },
-  { value: "recruitment", label: "Recruitment", description: "Pipelines, toppers, matching and CV screening." },
+  { value: "recruitment", label: "Recruitment", description: "Candidates and vacancies, pipelines, scores, files, toppers, matching and CV screening." },
   { value: "records", label: "Notes", description: "Notes on clients, vacancies, candidates, placements and leads." },
   { value: "content", label: "Content", description: "LinkedIn posts, ideas, media and results." },
   { value: "academy", label: "Academy", description: "Answers to Academy requests." },
@@ -67,6 +67,12 @@ export const WRITE_TOOLS: Record<string, { module: McpModule; kind: "suggest" | 
   save_cv_text: { module: "recruitment", kind: "write" },
   save_cv_score: { module: "recruitment", kind: "write" },
   set_custom_fields: { module: "recruitment", kind: "write" },
+  upsert_candidates: { module: "recruitment", kind: "write" },
+  create_vacancy: { module: "recruitment", kind: "write" },
+  update_vacancy: { module: "recruitment", kind: "write" },
+  add_to_vacancy: { module: "recruitment", kind: "write" },
+  save_assessment: { module: "recruitment", kind: "write" },
+  save_candidate_file: { module: "recruitment", kind: "write" },
   // Sales
   add_company: { module: "sales", kind: "write" },
   add_contact: { module: "sales", kind: "write" },

@@ -26,6 +26,8 @@ type CandidateFormValues = Pick<
   | "years_experience"
   | "skills"
   | "linkedin_url"
+  | "github_url"
+  | "github_score"
   | "video_url"
   | "summary"
   | "status"
@@ -247,6 +249,35 @@ export function CandidateForm({
               defaultValue={candidate?.linkedin_url ?? ""}
               aria-invalid={!!errors.linkedin_url}
               aria-describedby={describedBy("linkedin_url")}
+            />
+          </Field>
+          <Field label="GitHub" htmlFor="github_url" error={errors.github_url}>
+            <Input
+              id="github_url"
+              name="github_url"
+              type="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="next"
+              placeholder="https://github.com/..."
+              defaultValue={candidate?.github_url ?? ""}
+              aria-invalid={!!errors.github_url}
+              aria-describedby={describedBy("github_url")}
+            />
+          </Field>
+          <Field label="GitHub score" htmlFor="github_score" hint="0 to 100 (a 7.5 out of 10 is 75)." error={errors.github_score}>
+            <Input
+              id="github_score"
+              name="github_score"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={100}
+              step={1}
+              enterKeyHint="next"
+              defaultValue={candidate?.github_score ?? ""}
+              aria-invalid={!!errors.github_score}
+              aria-describedby={describedBy("github_score")}
             />
           </Field>
           <Field

@@ -598,6 +598,8 @@ export type Database = {
           has_cv_text: boolean;
           current_ctc_inr_year: number | null;
           expected_ctc_inr_year: number | null;
+          github_url: string | null;
+          github_score: number | null;
         };
         Insert: {
           id?: string;
@@ -643,6 +645,8 @@ export type Database = {
           has_cv_text?: boolean;
           current_ctc_inr_year?: number | null;
           expected_ctc_inr_year?: number | null;
+          github_url?: string | null;
+          github_score?: number | null;
         };
         Update: {
           id?: string;
@@ -688,6 +692,8 @@ export type Database = {
           has_cv_text?: boolean;
           current_ctc_inr_year?: number | null;
           expected_ctc_inr_year?: number | null;
+          github_url?: string | null;
+          github_score?: number | null;
         };
         Relationships: [
           {
@@ -1037,6 +1043,7 @@ export type Database = {
           uploaded_by: string | null;
           created_at: string;
           kind: AttachmentKind;
+          source_url: string | null;
         };
         Insert: {
           id?: string;
@@ -1049,6 +1056,7 @@ export type Database = {
           uploaded_by?: string | null;
           created_at?: string;
           kind?: AttachmentKind;
+          source_url?: string | null;
         };
         Update: {
           id?: string;
@@ -1061,6 +1069,7 @@ export type Database = {
           uploaded_by?: string | null;
           created_at?: string;
           kind?: AttachmentKind;
+          source_url?: string | null;
         };
         Relationships: [
           {
@@ -1179,6 +1188,9 @@ export type Database = {
           test_notes: string | null;
           test_url: string | null;
           test_completed_at: string | null;
+          overall_score: number | null;
+          overall_feedback: string | null;
+          overall_by_name: string | null;
           updated_by: string | null;
           created_at: string;
           updated_at: string;
@@ -1202,6 +1214,9 @@ export type Database = {
           test_notes?: string | null;
           test_url?: string | null;
           test_completed_at?: string | null;
+          overall_score?: number | null;
+          overall_feedback?: string | null;
+          overall_by_name?: string | null;
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -1225,6 +1240,9 @@ export type Database = {
           test_notes?: string | null;
           test_url?: string | null;
           test_completed_at?: string | null;
+          overall_score?: number | null;
+          overall_feedback?: string | null;
+          overall_by_name?: string | null;
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;

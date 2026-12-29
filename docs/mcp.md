@@ -193,6 +193,25 @@ Het portaal roept hiervoor geen Claude API aan (geen `ANTHROPIC_API_KEY` nodig):
 | `save_cv_text` | De gelezen CV tekst opslaan en lege velden van de kandidaat aanvullen |
 | `save_cv_score` | Een CV score opslaan per eis (met bewijs), met de must have grens en het verdict van het portaal |
 
+### Kandidaten inladen (tokens met *Lezen en schrijven*, module Recruitment)
+
+Voor het inladen van de hiring sheets, Excels en Airtable via Claude, zonder iets met de hand te uploaden. Scores geef je op 10, zoals het team ze geeft; het portaal slaat ze op 100 op (8,5 wordt 85). Bedragen zijn INR per jaar.
+
+| Tool | Wat het doet |
+| --- | --- |
+| `upsert_candidates` | Tot 50 kandidaten tegelijk aanmaken of bijwerken. Match op `candidate_id`, e-mail, telefoon of LinkedIn. Standaard alleen lege velden aanvullen; `overwrite` vervangt. Nieuwe kandidaten met dezelfde naam als een bestaande staan onder `name_matches` |
+| `create_vacancy` | Vacature aanmaken; zonder klant een talentpool vacature. Working Style Profile staat uit, tenzij `send_wsp` |
+| `update_vacancy` | Titel, tekst, stack, eisen, status en `wsp_enabled` van een vacature aanpassen |
+| `add_to_vacancy` | Kandidaten in de pipeline van één vacature zetten, per kandidaat een fase, shortlist, freelance of fulltime en uurtarief of CTC. Bestaande sollicitaties gaan naar de gegeven fase (met historie, via dezelfde functie als het bord). Weigert een vacature met het Working Style Profile aan, tenzij `allow_invitations` |
+| `save_assessment` | Scores van één sollicitatie: video, communicatie (screening), test of opdracht, en de eindbeoordeling (bijvoorbeeld Floris) met feedback |
+| `save_candidate_file` | Een video, CV of opdracht vanaf een link in de eigen opslag van het portaal zetten, zodat de kandidaat hem niet meer kan weghalen. Werkt voor Google Drive bestanden (gedeeld met iedereen met de link), Google Docs, Sheets en Slides, GitHub repositories (als zip), Airtable bijlagen en Dropbox. Loom, YouTube, Veed, Google Vids, WeTransfer en Drive mappen weigert hij met de reden. Video tot 200 MB, CV tot 20 MB, opdracht tot 100 MB. Een CV wordt het CV van de kandidaat en wordt gelezen. Dezelfde link wordt niet twee keer gekopieerd |
+
+Mails: het Working Style Profile stuurt een uitnodiging zodra een kandidaat op de shortlist komt van een vacature waar het aan staat. `add_to_vacancy` weigert dat, behalve met `allow_invitations`. Andere automatische mails (formulier herinneringen, interview herinneringen) gaan pas als iemand een formulier stuurt of een interview plant.
+
+Fase per tabblad van een hiring sheet: Overall applicants = `sourced`, Airtable responses = `video_review`, Screening = `interview`, Assessment = `technical_test`, Floris round = `final_screening`, Shortlisted = `final_screening` met `shortlisted`.
+
+Database: migratie `20261229000000_candidate_import.sql` (GitHub link en score op de kandidaat, eindbeoordeling op de sollicitatie, bronlink op bestanden). Zonder die migratie geven `get_candidate`, `upsert_candidates` en `save_candidate_file` een fout.
+
 ### Verzoeken om een oordeel (eigenaar met Recruitment of Academy)
 
 | Tool | Wat het doet |
