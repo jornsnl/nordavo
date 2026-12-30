@@ -23,7 +23,10 @@ export function noProjectValue(workspaceId: string) {
  * for the day, across everything), then its open projects.
  */
 export const listTimeProjects = cache(async (): Promise<TimeProject[]> => {
-  const workspaces = (await listMyWorkspaces()).filter((w) => w.kind === "shared");
+  // The Nordavo workspace first: that is where the team logs, so the form starts there.
+  const workspaces = (await listMyWorkspaces())
+    .filter((w) => w.kind === "shared")
+    .sort((a, b) => Number(b.slug === "nordavo") - Number(a.slug === "nordavo") || a.name.localeCompare(b.name));
   const lists = await Promise.all(workspaces.map((w) => listProjects(w.id)));
   return lists.flatMap((list, i) => [
     { id: noProjectValue(workspaces[i].id), label: `${workspaces[i].name} (no project)`, workspaceId: workspaces[i].id, workspaceSlug: workspaces[i].slug },

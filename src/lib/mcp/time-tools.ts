@@ -162,7 +162,7 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Hours per month",
       description:
-        "Hours of one month in a shared Work workspace: per person the total and the split per project. For freelancers with an hourly rate also the rate, the amount and whether the month is approved (an approved month is locked). Admins get everyone, anyone else only themselves. Without workspace_id: the only shared workspace you are in (Nordavo for most).",
+        "Hours of one month in a shared Work workspace: per person the total and the split per project. For freelancers with an hourly rate also the rate, the amount and whether the month is approved (an approved month is locked). Admins get everyone, anyone else only themselves. Without workspace_id: Nordavo (or the only shared workspace you are in).",
       inputSchema: {
         month: z.string().regex(/^\d{4}-\d{2}$/, { error: "Use YYYY-MM" }).optional().describe("YYYY-MM. Default: this month."),
         workspace_id: idSchema.optional(),
@@ -172,7 +172,9 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
     async ({ month, workspace_id }) => {
       const first = monthStart(month ?? amsterdamDate())!;
       const workspaces = await sharedWorkspaces(ctx);
-      const workspace = workspace_id ? workspaces.find((w) => w.id === workspace_id) : workspaces.length === 1 ? workspaces[0] : null;
+      const workspace = workspace_id
+        ? workspaces.find((w) => w.id === workspace_id)
+        : workspaces.find((w) => w.slug === "nordavo") ?? (workspaces.length === 1 ? workspaces[0] : null);
       if (!workspace) {
         return fail(
           workspace_id
@@ -226,10 +228,10 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Log time",
       description:
-        "Log hours in Work for the token owner (or, for a workspace admin, for someone else with person_id). Give a project (list_work_projects, in a shared workspace), or no project: then the hours count for the workspace only (workspace_id, default the only shared workspace you are in, Nordavo for most). Julius's way for Nordavo: one block per day without a project, with all tasks of that day in the description and start and end. Give the duration as hours (1.5), minutes (90) or start and end (HH:MM, both, at most 24 hours). Optionally a task in the project. Check list_time_entries first so a day is not logged twice. An approved month is locked. Importing from Clockify: pass clockify_id (the same id twice makes one entry), seconds (the Clockify duration) and start and end; blocks longer than a day or past midnight come over as their duration, an empty description becomes (no description). Only call after the user asked for it or approved the proposal.",
+        "Log hours in Work for the token owner (or, for a workspace admin, for someone else with person_id). Give a project (list_work_projects, in a shared workspace), or no project: then the hours count for the workspace only (workspace_id, default Nordavo). Julius's way for Nordavo: one block per day without a project, with all tasks of that day in the description and start and end. Give the duration as hours (1.5), minutes (90) or start and end (HH:MM, both, at most 24 hours). Optionally a task in the project. Check list_time_entries first so a day is not logged twice. An approved month is locked. Importing from Clockify: pass clockify_id (the same id twice makes one entry), seconds (the Clockify duration) and start and end; blocks longer than a day or past midnight come over as their duration, an empty description becomes (no description). Only call after the user asked for it or approved the proposal.",
       inputSchema: {
         project_id: idSchema.optional().describe("The project (list_work_projects), in a shared workspace. Leave out for hours without a project."),
-        workspace_id: idSchema.optional().describe("For hours without a project: the shared workspace. Default: the only shared workspace you are in."),
+        workspace_id: idSchema.optional().describe("For hours without a project: the shared workspace. Default: Nordavo."),
         date: daySchema.describe("The day, YYYY-MM-DD."),
         description: z.string().trim().max(5000).describe("What was done. Only an import may leave it empty."),
         hours: z.number().min(0.01).max(744).optional().describe("Duration in hours, e.g. 1.5 (more than 24 only for imports)."),
@@ -251,10 +253,14 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
       let workspaceId = input.workspace_id ?? null;
       if (!input.project_id && !workspaceId) {
         const workspaces = await sharedWorkspaces(ctx);
-        if (workspaces.length !== 1) {
+        const nordavo = workspaces.find((w) => w.slug === "nordavo");
+        if (nordavo) {
+          workspaceId = nordavo.id;
+        } else if (workspaces.length !== 1) {
           return fail(`Give project_id or workspace_id. Your shared workspaces: ${workspaces.map((w) => `${w.name} (${w.id})`).join(", ") || "none"}.`);
+        } else {
+          workspaceId = workspaces[0].id;
         }
-        workspaceId = workspaces[0].id;
       }
       const { data, error } = await db.rpc("work_log_time", {
         p_project: input.project_id ?? null,
