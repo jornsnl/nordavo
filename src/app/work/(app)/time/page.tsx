@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Clock, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Download, Users } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { ListSkeleton } from "@/components/ui/skeleton";
 import { TimeEntryActions, TimeEntryForm } from "@/components/work/time-forms";
 import { deleteTimeAction, logTimeAction, updateTimeAction } from "@/app/work/time-actions";
 import { requireWorkUser } from "@/lib/work/data";
-import { addDays, dayLabel, formatMinutes, isDay, todayIn, weekDays, weekStart } from "@/lib/work/hours";
+import { addDays, dayLabel, formatMinutes, isDay, monthLabel, monthStart, shiftMonth, todayIn, weekDays, weekStart } from "@/lib/work/hours";
 import { listMyWeek, listTimeAdminWorkspaces, listTimeProjects } from "@/lib/work/time-data";
 
 export const metadata: Metadata = { title: "My time" };
@@ -42,19 +42,26 @@ async function MyTime({ searchParams }: { searchParams: Promise<Search> }) {
   const days = weekDays(monday);
   const weekTotal = entries.reduce((sum, e) => sum + e.minutes, 0);
   const isThisWeek = monday === weekStart(today);
+  // The month of the week on screen, and the month before (handy at the start of a month).
+  const shownMonth = monthStart(monday)!;
+  const exportMonths = [shownMonth, shiftMonth(shownMonth, -1)];
 
   return (
     <div className="space-y-5">
-      {adminWorkspaces.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {adminWorkspaces.map((w) => (
-            <ButtonLink key={w.id} href={`/work/w/${w.slug}/time`} variant="secondary" size="sm">
-              <Users aria-hidden="true" />
-              Team hours {adminWorkspaces.length > 1 ? w.name : ""}
-            </ButtonLink>
-          ))}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {exportMonths.map((m) => (
+          <ButtonLink key={m} href={`/work/time/export?month=${m.slice(0, 7)}`} variant="secondary" size="sm" prefetch={false}>
+            <Download aria-hidden="true" />
+            Export my hours, {monthLabel(m)}
+          </ButtonLink>
+        ))}
+        {adminWorkspaces.map((w) => (
+          <ButtonLink key={w.id} href={`/work/w/${w.slug}/time`} variant="secondary" size="sm">
+            <Users aria-hidden="true" />
+            Team hours {adminWorkspaces.length > 1 ? w.name : ""}
+          </ButtonLink>
+        ))}
+      </div>
 
       <Card>
         <CardBody className="py-5">

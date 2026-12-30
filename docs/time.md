@@ -10,6 +10,7 @@ Uren schrijven gebeurt in Work, naast de taken. Het vervangt Clockify voor het t
 | Time op een taak | `/work/tasks/<id>` | Kaart *Time*: uren direct op de taak loggen, met de titel van de taak als omschrijving; toont wat er al op staat |
 | Team hours | `/work/w/<slug>/time` | Per maand: uren per persoon en per project. Voor freelancers met een uurtarief ook tarief, bedrag, en de knop *Approve month*. Klik een naam voor alle regels van die maand. Tarieven instellen. Export naar CSV |
 | Export | `/work/w/<slug>/time/export?month=2026-12` | CSV met een regel per entry en daaronder een samenvatting per persoon (uren, tarief, bedrag, goedgekeurd). Alleen admins |
+| Mijn export | `/work/time/export?month=2026-12` | Je eigen uren van een maand als CSV, over al je workspaces (optioneel `&workspace=<slug>`), met een totaal per workspace. Voor iedereen, ook freelancers; knoppen op My time |
 | MCP | `list_time_entries`, `time_report`, `log_time`, `update_time_entry`, `delete_time_entry` | Zie [mcp.md](mcp.md). Tarieven en goedkeuren blijven bij een mens in het portaal |
 
 ## Wie ziet en doet wat
