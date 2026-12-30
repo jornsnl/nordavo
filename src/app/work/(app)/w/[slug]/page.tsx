@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { FolderKanban, Lock, Settings, Trash2 } from "lucide-react";
+import { Clock, FolderKanban, Lock, Settings, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +57,12 @@ async function Workspace({ params }: { params: Promise<{ slug: string }> }) {
         actions={
           <>
             {workspace.role !== "guest" && <NewProjectButton action={createProjectAction.bind(null, workspace.id)} />}
+            {workspace.kind === "shared" && (
+              <ButtonLink href={`/work/w/${slug}/time`} variant="secondary">
+                <Clock aria-hidden="true" />
+                {workspace.role === "admin" ? "Team hours" : "Hours"}
+              </ButtonLink>
+            )}
             {workspace.role === "admin" && (
               <>
                 <ButtonLink href={`/work/w/${slug}/admin`} variant="secondary">

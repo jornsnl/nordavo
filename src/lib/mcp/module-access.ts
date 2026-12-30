@@ -18,7 +18,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 export type McpWriteLevel = "read" | "suggest" | "write";
 
 export const mcpModules = [
-  { value: "work", label: "Work", description: "Tasks: create, change, comment, move between projects." },
+  { value: "work", label: "Work", description: "Tasks: create, change, comment, move between projects. Hours: log, change, delete." },
   { value: "sales", label: "Sales", description: "Companies, contacts, meetings, call lists, sequences and replies." },
   { value: "recruitment", label: "Recruitment", description: "Candidates and vacancies, pipelines, scores, files, toppers, matching and CV screening." },
   { value: "records", label: "Notes", description: "Notes on clients, vacancies, candidates, placements and leads." },
@@ -57,6 +57,9 @@ export const WRITE_TOOLS: Record<string, { module: McpModule; kind: "suggest" | 
   delete_task: { module: "work", kind: "write" },
   add_task_comment: { module: "work", kind: "write" },
   add_agenda_item: { module: "work", kind: "write" },
+  log_time: { module: "work", kind: "write" },
+  update_time_entry: { module: "work", kind: "write" },
+  delete_time_entry: { module: "work", kind: "write" },
   // Notes on records
   add_note: { module: "records", kind: "write" },
   // Recruitment

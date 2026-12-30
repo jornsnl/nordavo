@@ -11,6 +11,7 @@ import { RECRUITMENT_AI_READ_TOOLS, RECRUITMENT_AI_WRITE_TOOLS } from "@/lib/mcp
 import { AI_REQUEST_READ_TOOLS, AI_REQUEST_WRITE_TOOLS } from "@/lib/mcp/ai-request-tools";
 import { CUSTOM_FIELD_READ_TOOLS, CUSTOM_FIELD_WRITE_TOOLS } from "@/lib/mcp/custom-field-tools";
 import { CANDIDATE_WRITE_TOOLS } from "@/lib/mcp/candidate-tools";
+import { TIME_READ_TOOLS, TIME_WRITE_TOOLS } from "@/lib/mcp/time-tools";
 import type { McpDb } from "@/lib/mcp/shared";
 import { amsterdamDate, check, checkOne, searchPattern } from "@/lib/mcp/shared";
 import {
@@ -238,7 +239,7 @@ const CONTENT_WRITE_TOOLS = [
 
 test("a read token only gets read tools", async () => {
   const { names, tools, whoami, instructions } = await listToolNames("read");
-  assert.deepEqual(names, [...new Set([...READ_TOOLS, ...SALES_READ_TOOLS, ...RECRUITMENT_AI_READ_TOOLS, ...AI_REQUEST_READ_TOOLS, ...CUSTOM_FIELD_READ_TOOLS, ...CONTENT_READ_TOOLS])].sort());
+  assert.deepEqual(names, [...new Set([...READ_TOOLS, ...TIME_READ_TOOLS, ...SALES_READ_TOOLS, ...RECRUITMENT_AI_READ_TOOLS, ...AI_REQUEST_READ_TOOLS, ...CUSTOM_FIELD_READ_TOOLS, ...CONTENT_READ_TOOLS])].sort());
   assert.ok(tools.every((t) => t.annotations?.readOnlyHint === true));
   const listClients = tools.find((t) => t.name === "list_clients");
   const limit = (listClients?.inputSchema.properties as Record<string, { maximum?: number; default?: number }>).limit;
@@ -257,6 +258,8 @@ test("a write token also gets the write tools", async () => {
       ...new Set([
         ...READ_TOOLS,
         ...WRITE_TOOLS,
+        ...TIME_READ_TOOLS,
+        ...TIME_WRITE_TOOLS,
         ...SALES_READ_TOOLS,
         ...SALES_WRITE_TOOLS,
         ...RECRUITMENT_AI_READ_TOOLS,
@@ -292,7 +295,8 @@ test("rights per module: read hides the module's write tools, suggest keeps the 
   const { names } = await listToolNames("write", { ...all, content: "suggest", work: "read" });
   for (const tool of CONTENT_SUGGEST_TOOLS) assert.ok(names.includes(tool), `${tool} stays with suggest`);
   for (const tool of ["content_create_post", "content_update_post", "content_record_results"]) assert.ok(!names.includes(tool), `${tool} needs write`);
-  for (const tool of ["create_task", "update_task", "add_task_comment", "update_task_status", "add_agenda_item"]) assert.ok(!names.includes(tool), `${tool} is off with read`);
+  for (const tool of ["create_task", "update_task", "add_task_comment", "update_task_status", "add_agenda_item", ...TIME_WRITE_TOOLS]) assert.ok(!names.includes(tool), `${tool} is off with read`);
+  for (const tool of TIME_READ_TOOLS) assert.ok(names.includes(tool), `${tool} stays with read`);
   assert.ok(names.includes("list_tasks") && names.includes("list_work_projects") && names.includes("list_agenda"), "reading Work stays");
   assert.ok(names.includes("add_company"), "other modules keep their rights");
 });

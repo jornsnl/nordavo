@@ -49,6 +49,10 @@ import { formatEstimate, workOption, workPriorities, workStatuses, workTaskTypeL
 import { formatAgo, formatDateTimeIn, utcToLocalInput } from "@/lib/work/time";
 import { reviewRuleText } from "@/lib/work/status-moves";
 import { CurrentTask } from "@/components/shortcuts/current-task";
+import { TimeEntryActions, TimeEntryForm } from "@/components/work/time-forms";
+import { deleteTimeAction, logTimeAction, updateTimeAction } from "@/app/work/time-actions";
+import { dayLabel, formatMinutes, todayIn } from "@/lib/work/hours";
+import { listTaskTime } from "@/lib/work/time-data";
 
 export const metadata: Metadata = { title: "Task" };
 
@@ -57,6 +61,67 @@ export default function TaskPage({ params, searchParams }: PageProps<"/work/task
     <Suspense fallback={<ListSkeleton rows={8} />}>
       <TaskDetailView params={params} searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+/** Time logged on this task (yours, or everyone's for workspace admins) and a form to log more. */
+async function TaskTime({
+  taskId,
+  projectId,
+  title,
+  timeZone,
+  userId,
+}: {
+  taskId: string;
+  projectId: string;
+  title: string;
+  timeZone: string;
+  userId: string;
+}) {
+  const { entries, people } = await listTaskTime(taskId);
+  const today = todayIn(timeZone);
+  const total = entries.reduce((sum, e) => sum + e.minutes, 0);
+  const project = [{ id: projectId, label: "This project" }];
+  return (
+    <Card>
+      <CardHeader title="Time" description={total > 0 ? `${formatMinutes(total)} hours logged` : "Log the time you spend on this task."} />
+      <CardBody className="space-y-4">
+        {entries.length > 0 && (
+          <ul className="divide-y divide-border">
+            {entries.map((e) => (
+              <li key={e.id} className="flex items-start gap-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm whitespace-pre-line text-ink">{e.description}</p>
+                  <p className="text-xs text-muted">
+                    {e.userId === userId ? "You" : people.get(e.userId)?.name ?? "Someone"} · {dayLabel(e.day)}
+                    {e.start && e.end && ` · ${e.start} to ${e.end}`}
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-sm tabular-nums">{formatMinutes(e.minutes)}</span>
+                <TimeEntryActions
+                  entryId={e.id}
+                  locked={e.locked}
+                  values={e}
+                  projects={project}
+                  today={today}
+                  updateAction={updateTimeAction.bind(null, e.id)}
+                  deleteAction={deleteTimeAction.bind(null, e.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        <TimeEntryForm
+          action={logTimeAction}
+          projects={project}
+          today={today}
+          fixedProjectId={projectId}
+          taskId={taskId}
+          defaultDescription={title}
+          idPrefix="task_time"
+        />
+      </CardBody>
+    </Card>
   );
 }
 
@@ -254,6 +319,12 @@ async function TaskDetailView({
                 </details>
               )}
             </Card>
+          )}
+
+          {task.workspace.kind === "shared" && !archived && !task.project.archived && (
+            <Suspense fallback={null}>
+              <TaskTime taskId={task.id} projectId={task.project.id} title={task.title} timeZone={tz} userId={user.id} />
+            </Suspense>
           )}
 
           <Card>

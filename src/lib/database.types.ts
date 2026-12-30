@@ -3,6 +3,7 @@
 // once the project exists, then keep the aliases at the bottom.
 
 import type { WorkFunctions, WorkTables } from "@/lib/work/database";
+import type { WorkTimeFunctions, WorkTimeTables } from "@/lib/work/time-database";
 import type { ContentFunctions, ContentTables } from "@/lib/content/database";
 import type { FormsFunctions, FormsTables } from "@/lib/forms/database";
 import type { AcademyFunctions, AcademyTables } from "@/lib/academy/database";
@@ -3060,7 +3061,7 @@ export type Database = {
         Update: { config?: Json; updated_by?: string | null; updated_at?: string };
         Relationships: [];
       };
-    } & WorkTables & ContentTables & FormsTables & SalesTables & SalesFlowTables & CallScreenTables & LeadregelsTables & RoutesTables & AcademyTables & AcademyMediaTables & AcademyPlacementTables & AcademyAtsTables & WspTables;
+    } & WorkTables & WorkTimeTables & ContentTables & FormsTables & SalesTables & SalesFlowTables & CallScreenTables & LeadregelsTables & RoutesTables & AcademyTables & AcademyMediaTables & AcademyPlacementTables & AcademyAtsTables & WspTables;
     Views: {
       call_list_candidates: { Row: ListCandidateBase & { phone: string; linkedin_url: string | null }; Relationships: [] };
       mail_list_candidates: { Row: ListCandidateBase & { email: string }; Relationships: [] };
@@ -3249,7 +3250,7 @@ export type Database = {
         Args: { p_entity: CustomFieldEntity; p_new: Json; p_old?: Json };
         Returns: CustomFieldValues;
       };
-    } & WorkFunctions & ContentFunctions & FormsFunctions & SalesFunctions & LeadsFunctions & LeadregelsFunctions & SalesFlowFunctions & CallScreenFunctions & AcademyFunctions & LearnFunctions & AcademyMediaFunctions & AcademyPlacementFunctions & AcademyAtsFunctions & WspFunctions & RoutesFunctions;
+    } & WorkFunctions & WorkTimeFunctions & ContentFunctions & FormsFunctions & SalesFunctions & LeadsFunctions & LeadregelsFunctions & SalesFlowFunctions & CallScreenFunctions & AcademyFunctions & LearnFunctions & AcademyMediaFunctions & AcademyPlacementFunctions & AcademyAtsFunctions & WspFunctions & RoutesFunctions;
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

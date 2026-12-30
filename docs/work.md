@@ -20,6 +20,7 @@ De interface is Engels (team in Nederland en Bangalore, freelancers overal). Tak
 | Beheer | `/work/w/<slug>/admin` | Leden en gasten, rollen, einddatum van toegang, deactiveren met overdracht van open taken, uitnodigingen, toegangslog, export |
 | Prullenbak | `/work/w/<slug>/trash` | Gearchiveerde taken, 30 dagen terug te zetten |
 | Quick log | `/work/log` | In één stap afgerond werk loggen als afgeronde taak |
+| My time en Team hours | `/work/time` en `/work/w/<slug>/time` | Urenregistratie (vervanger van Clockify): uren loggen per project of taak, weekoverzicht, maandoverzicht per persoon en project, uurtarieven en maandelijkse goedkeuring voor freelancers, export. Zie [time.md](time.md) |
 | Meetings | `/work/meetings` | Een agenda per terugkerend overleg: punten dumpen, doorlopen, besluiten vastleggen, punten als taak doorzetten, afsluiten (zie *Meetings*) |
 | Search | `/work/search` | Titel, omschrijving en opmerkingen, binnen wat je mag zien |
 | Settings | `/work/settings` | Naam, tijdzone (alle IANA zones, met zoeken en per regio), welke mails je krijgt, API tokens |

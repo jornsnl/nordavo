@@ -3,7 +3,7 @@
 import { Suspense, use, useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarClock, CheckCheck, ClipboardList, Inbox, Megaphone, Menu, NotebookPen, Plus, Search, Settings, X, type LucideIcon } from "lucide-react";
+import { CalendarClock, CheckCheck, ClipboardList, Clock, Inbox, Megaphone, Menu, NotebookPen, Plus, Search, Settings, X, type LucideIcon } from "lucide-react";
 import { LogoMark } from "@/components/brand/logo";
 import { TabBar, TabButton, type TabItem } from "@/components/ui/tab-bar";
 import { useDrawer } from "@/components/ui/use-drawer";
@@ -28,6 +28,7 @@ const links: { label: string; href: string; icon: LucideIcon }[] = [
   { label: "Add a task", href: "/work/add", icon: Plus },
   { label: "My overview", href: "/work", icon: ClipboardList },
   { label: "Quick log", href: "/work/log", icon: NotebookPen },
+  { label: "My time", href: "/work/time", icon: Clock },
   { label: "Meetings", href: "/work/meetings", icon: CalendarClock },
   { label: "Search", href: "/work/search", icon: Search },
   { label: "Content", href: "/content", icon: Megaphone },
