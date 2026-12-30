@@ -149,7 +149,9 @@ async function TeamTime({ params, searchParams }: { params: Promise<{ slug: stri
                     </div>
                     {p.projects.length > 0 && (
                       <p className="mt-1 text-xs text-muted">
-                        {p.projects.map((pr) => `${report.projectNames.get(pr.project_id) ?? "Project"} ${formatMinutes(pr.minutes)}`).join(" · ")}
+                        {p.projects
+                          .map((pr) => `${pr.project_id ? report.projectNames.get(pr.project_id) ?? "Project" : "No project"} ${formatMinutes(pr.minutes)}`)
+                          .join(" · ")}
                       </p>
                     )}
                   </li>
@@ -163,7 +165,7 @@ async function TeamTime({ params, searchParams }: { params: Promise<{ slug: stri
           <Card>
             <CardHeader
               title={`${selected.person.name}, ${monthLabel(month)}`}
-              description={`${entries.length} entries, ${formatMinutes(selected.minutes)} hours`}
+              description={`${entries.length} entries, ${formatMinutes(selected.minutes)} hours. Start and end times are in ${selected.person.name}'s own time zone.`}
               actions={
                 <ButtonLink href={href(month)} variant="ghost" size="sm">
                   Close

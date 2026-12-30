@@ -13,7 +13,9 @@ import { formatMinutes } from "@/lib/work/hours";
 export type TimeProjectOption = { id: string; label: string };
 
 export type TimeEntryValues = {
-  projectId: string;
+  workspaceId: string;
+  /** Null: hours without a project. */
+  projectId: string | null;
   taskId: string | null;
   day: string;
   minutes: number;
@@ -67,7 +69,8 @@ export function TimeEntryForm({
     onSaved?.();
   });
   const id = (name: string) => `${idPrefix}_${name}`;
-  const projectId = fixedProjectId ?? defaults?.projectId ?? (projects.length === 1 ? projects[0].id : null);
+  const projectId =
+    fixedProjectId ?? (defaults ? defaults.projectId ?? `ws:${defaults.workspaceId}` : projects.length > 0 ? projects[0].id : null);
   const linkedTask = taskId ?? defaults?.taskId ?? null;
   const durationDefault = defaults && !defaults.start ? formatMinutes(defaults.minutes) : "";
 
@@ -77,7 +80,7 @@ export function TimeEntryForm({
       {fixedProjectId ? (
         <input type="hidden" name="project_id" value={fixedProjectId} />
       ) : (
-        <Field label="Project" htmlFor={id("project")} required error={errors.project_id}>
+        <Field label="Project" htmlFor={id("project")} required hint="No project: one block for the day, across everything" error={errors.project_id}>
           <SearchSelect
             id={id("project")}
             name="project_id"

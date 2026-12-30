@@ -13,18 +13,27 @@ import type { WorkTimeEntryRow, WorkTimeRateRow, WorkTimeReport } from "@/lib/wo
 
 export type TimeProject = { id: string; label: string; workspaceId: string; workspaceSlug: string };
 
-/** Projects you can log time in: the open projects of the shared workspaces you can open. */
+/** The form value for hours without a project in a workspace. */
+export function noProjectValue(workspaceId: string) {
+  return `ws:${workspaceId}`;
+}
+
+/**
+ * Where you can log time: per shared workspace first "no project" (one block
+ * for the day, across everything), then its open projects.
+ */
 export const listTimeProjects = cache(async (): Promise<TimeProject[]> => {
   const workspaces = (await listMyWorkspaces()).filter((w) => w.kind === "shared");
   const lists = await Promise.all(workspaces.map((w) => listProjects(w.id)));
-  return lists.flatMap((list, i) =>
-    list.map((p) => ({
+  return lists.flatMap((list, i) => [
+    { id: noProjectValue(workspaces[i].id), label: `${workspaces[i].name} (no project)`, workspaceId: workspaces[i].id, workspaceSlug: workspaces[i].slug },
+    ...list.map((p) => ({
       id: p.id,
       label: workspaces.length > 1 ? `${workspaces[i].name} › ${p.name}` : p.name,
       workspaceId: workspaces[i].id,
       workspaceSlug: workspaces[i].slug,
     })),
-  );
+  ]);
 });
 
 /** Shared workspaces where you are admin: they get the team overview. */
@@ -36,7 +45,7 @@ export type TimeEntryItem = {
   id: string;
   userId: string;
   workspaceId: string;
-  projectId: string;
+  projectId: string | null;
   projectName: string;
   taskId: string | null;
   taskTitle: string | null;
@@ -51,10 +60,10 @@ export type TimeEntryItem = {
 async function toItems(rows: WorkTimeEntryRow[]): Promise<TimeEntryItem[]> {
   if (rows.length === 0) return [];
   const supabase = await createClient();
-  const projectIds = [...new Set(rows.map((r) => r.project_id))];
+  const projectIds = [...new Set(rows.map((r) => r.project_id).filter((id): id is string => Boolean(id)))];
   const taskIds = [...new Set(rows.map((r) => r.task_id).filter((id): id is string => Boolean(id)))];
   const [projects, tasks, approvals] = await Promise.all([
-    supabase.from("work_projects").select("id, name").in("id", projectIds),
+    projectIds.length ? supabase.from("work_projects").select("id, name").in("id", projectIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
     taskIds.length ? supabase.from("work_tasks").select("id, title").in("id", taskIds) : Promise.resolve({ data: [] as { id: string; title: string }[] }),
     supabase
       .from("work_time_approvals")
@@ -71,7 +80,7 @@ async function toItems(rows: WorkTimeEntryRow[]): Promise<TimeEntryItem[]> {
     workspaceId: r.workspace_id,
     projectId: r.project_id,
     // A project you lost access to still shows its hours, without the name.
-    projectName: projectNames.get(r.project_id) ?? "Project",
+    projectName: r.project_id ? projectNames.get(r.project_id) ?? "Project" : "No project",
     taskId: r.task_id,
     taskTitle: r.task_id ? taskTitles.get(r.task_id) ?? null : null,
     day: r.work_date,
@@ -155,7 +164,7 @@ export async function getMonthReport(workspaceId: string, month: string): Promis
   if (error) throw new Error(`Loading the month failed: ${error.message}`);
   const report = data as unknown as WorkTimeReport;
   const people = await namesFor(report.people.map((p) => p.user_id));
-  const projectIds = [...new Set(report.people.flatMap((p) => p.projects.map((pr) => pr.project_id)))];
+  const projectIds = [...new Set(report.people.flatMap((p) => p.projects.map((pr) => pr.project_id)).filter((id): id is string => Boolean(id)))];
   const { data: projects } = projectIds.length
     ? await supabase.from("work_projects").select("id, name").in("id", projectIds)
     : { data: [] as { id: string; name: string }[] };

@@ -9,7 +9,8 @@ export type WorkTimeCurrency = "EUR" | "INR";
 export type WorkTimeEntryRow = {
   id: string;
   workspace_id: string;
-  project_id: string;
+  /** Null: the hours belong to the workspace, no project. */
+  project_id: string | null;
   task_id: string | null;
   user_id: string;
   /** YYYY-MM-DD */
@@ -96,7 +97,8 @@ type Actor = { p_actor?: string | null };
 export type WorkTimeReportPerson = {
   user_id: string;
   minutes: number;
-  projects: { project_id: string; minutes: number }[];
+  /** project_id null: hours without a project. */
+  projects: { project_id: string | null; minutes: number }[];
   has_rate: boolean;
   /** The rate on the last day of the month. */
   rate: { hourly_rate: number; currency: WorkTimeCurrency; valid_from: string } | null;
@@ -112,7 +114,8 @@ export type WorkTimeReport = { month: string; is_admin: boolean; people: WorkTim
 export type WorkTimeFunctions = {
   work_log_time: Fn<
     {
-      p_project: string;
+      /** Null with p_workspace: hours without a project. */
+      p_project: string | null;
       p_date: string;
       p_minutes: number | null;
       p_description: string;
@@ -123,13 +126,14 @@ export type WorkTimeFunctions = {
       /** Only counts for the API (secret key). */
       p_external_source?: string | null;
       p_external_id?: string | null;
+      p_workspace?: string | null;
     } & Actor,
     string
   >;
   work_update_time_entry: Fn<
     {
       p_entry: string;
-      p_project: string;
+      p_project: string | null;
       p_date: string;
       p_minutes: number | null;
       p_description: string;

@@ -1,9 +1,10 @@
 -- Time tracking in Work (docs/time.md): replaces Clockify for the team and
 -- for freelancers.
 --
---   work_time_entries    one row per logged block: who, which project (and
---                        optionally which task), which day, how many minutes,
---                        what was done.
+--   work_time_entries    one row per logged block: who, which workspace, which
+--                        project (optional: Julius logs one block per day
+--                        across everything) and task (optional), which day,
+--                        how many minutes, what was done.
 --   work_time_rates      hourly rate of a freelancer per workspace, from a
 --                        date on (EUR or INR). Only admins and the person
 --                        themselves see it.
@@ -26,11 +27,14 @@
 create table public.work_time_entries (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.work_workspaces (id) on delete cascade,
-  project_id uuid not null,
+  -- Optional: without a project the hours count for the workspace only.
+  project_id uuid,
   task_id uuid references public.work_tasks (id) on delete set null,
   user_id uuid not null references public.profiles (id) on delete cascade,
   work_date date not null,
-  minutes integer not null check (minutes between 1 and 1440),
+  -- At most 24 hours, except imports: Clockify holds blocks of several days
+  -- (60 hours on 9 November 2026) and they come over as they are.
+  minutes integer not null check (minutes between 1 and 44640),
   -- Optional: the block as clock times on that day, in the person's own time zone.
   start_time time,
   end_time time,
@@ -113,6 +117,7 @@ $$;
 -- Checks an entry before it is saved and returns its minutes (from the clock
 -- times when both are given). Raises the message the person sees otherwise.
 create or replace function work_private.check_time_entry(
+  p_workspace uuid,
   p_project uuid,
   p_task uuid,
   p_user uuid,
@@ -120,7 +125,8 @@ create or replace function work_private.check_time_entry(
   p_minutes integer,
   p_start time,
   p_end time,
-  p_description text
+  p_description text,
+  p_import boolean default false
 )
 returns integer
 language plpgsql
@@ -134,18 +140,25 @@ declare
   v_task public.work_tasks;
   v_minutes integer := p_minutes;
 begin
-  select * into v_project from public.work_projects where id = p_project;
-  if v_project.id is null or not work_private.can_view_project(p_project, p_user) then
-    raise exception 'Project not found' using errcode = 'P0002';
+  if p_project is not null then
+    select * into v_project from public.work_projects where id = p_project;
+    if v_project.id is null or v_project.workspace_id <> p_workspace or not work_private.can_view_project(p_project, p_user) then
+      raise exception 'Project not found' using errcode = 'P0002';
+    end if;
+    if v_project.archived_at is not null then
+      raise exception 'This project is archived';
+    end if;
+  elsif work_private.role_in(p_workspace, p_user) is null then
+    raise exception 'Workspace not found' using errcode = 'P0002';
   end if;
-  if v_project.archived_at is not null then
-    raise exception 'This project is archived';
-  end if;
-  select kind into v_kind from public.work_workspaces where id = v_project.workspace_id;
+  select kind into v_kind from public.work_workspaces where id = p_workspace;
   if v_kind is distinct from 'shared' then
     raise exception 'Time is logged in a shared workspace, not in a private one or the inbox';
   end if;
   if p_task is not null then
+    if p_project is null then
+      raise exception 'Pick the project of the task';
+    end if;
     select * into v_task from public.work_tasks where id = p_task;
     if v_task.id is null or not work_private.can_view_task(p_task, p_user) then
       raise exception 'Task not found' using errcode = 'P0002';
@@ -168,15 +181,22 @@ begin
   end if;
   if p_start is not null then
     if p_end <= p_start then
-      raise exception 'The end time is before the start time';
+      raise exception 'The end time is before the start time. Past midnight? Log the hours as a duration.';
     end if;
-    v_minutes := (extract(epoch from (p_end - p_start)) / 60)::integer;
+    -- An import keeps the duration of its source (Clockify counts seconds):
+    -- the clock times are only shown next to it.
+    if not (p_import and p_minutes is not null) then
+      v_minutes := (extract(epoch from (p_end - p_start)) / 60)::integer;
+    end if;
   end if;
   if v_minutes is null or v_minutes < 1 then
     raise exception 'Add how long you worked';
   end if;
-  if v_minutes > 1440 then
+  if v_minutes > 1440 and not p_import then
     raise exception 'At most 24 hours per entry';
+  end if;
+  if v_minutes > 44640 then
+    raise exception 'At most one month per entry';
   end if;
   if char_length(btrim(coalesce(p_description, ''))) = 0 then
     raise exception 'Add what you did';
@@ -215,10 +235,13 @@ create policy "Approvals are visible to their person and workspace admins"
 -- Writes
 -- ---------------------------------------------------------------------------
 
--- Log a block of time. p_user: an admin logs for someone else in the
--- workspace. With p_start and p_end the minutes follow from the clock times.
--- p_external_source and p_external_id only count for the API (imports); the
--- same pair twice returns the entry that is already there.
+-- Log a block of time. Give a project, or only the workspace (p_workspace)
+-- for hours that belong to no project. p_user: an admin logs for someone
+-- else in the workspace. With p_start and p_end the minutes follow from the
+-- clock times. p_external_source and p_external_id only count for the API
+-- (imports): the same pair twice returns the entry that is already there, an
+-- import may hold more than 24 hours and gets "(no description)" when the
+-- source had none.
 create or replace function public.work_log_time(
   p_project uuid,
   p_date date,
@@ -230,6 +253,7 @@ create or replace function public.work_log_time(
   p_user uuid default null,
   p_external_source text default null,
   p_external_id text default null,
+  p_workspace uuid default null,
   p_actor uuid default null
 )
 returns uuid
@@ -240,25 +264,34 @@ as $$
 declare
   v_uid uuid := work_private.actor(p_actor);
   v_target uuid := coalesce(p_user, v_uid);
-  v_workspace uuid;
+  v_workspace uuid := p_workspace;
+  v_import boolean := (select auth.role()) = 'service_role' and p_external_source is not null and p_external_id is not null;
+  v_description text := p_description;
   v_minutes integer;
   v_source text;
   v_external text;
   v_id uuid;
 begin
-  select workspace_id into v_workspace from public.work_projects where id = p_project;
-  if v_workspace is null then
-    raise exception 'Project not found' using errcode = 'P0002';
+  if p_project is not null then
+    select workspace_id into v_workspace from public.work_projects where id = p_project;
+    if v_workspace is null or (p_workspace is not null and p_workspace <> v_workspace) then
+      raise exception 'Project not found' using errcode = 'P0002';
+    end if;
+  elsif v_workspace is null then
+    raise exception 'Pick a project or a workspace';
   end if;
   if v_target <> v_uid and work_private.role_in(v_workspace, v_uid) is distinct from 'admin' then
     raise exception 'Only a workspace admin can log time for someone else' using errcode = '42501';
   end if;
-  v_minutes := work_private.check_time_entry(p_project, p_task, v_target, p_date, p_minutes, p_start, p_end, p_description);
+  if v_import and char_length(btrim(coalesce(v_description, ''))) = 0 then
+    v_description := '(no description)';
+  end if;
+  v_minutes := work_private.check_time_entry(v_workspace, p_project, p_task, v_target, p_date, p_minutes, p_start, p_end, v_description, v_import);
   if work_private.time_month_locked(v_workspace, v_target, p_date) then
     raise exception 'This month is approved and locked. Ask an admin to reopen it.';
   end if;
 
-  if (select auth.role()) = 'service_role' and p_external_source is not null and p_external_id is not null then
+  if v_import then
     v_source := left(trim(p_external_source), 40);
     v_external := left(trim(p_external_id), 200);
     select id into v_id from public.work_time_entries where external_source = v_source and external_id = v_external;
@@ -272,7 +305,7 @@ begin
     description, external_source, external_id, created_by
   ) values (
     v_workspace, p_project, p_task, v_target, p_date, v_minutes, p_start, p_end,
-    btrim(p_description), v_source, v_external, v_uid
+    btrim(v_description), v_source, v_external, v_uid
   )
   returning id into v_id;
   return v_id;
@@ -280,7 +313,9 @@ end;
 $$;
 
 -- Change an entry: the person themselves or a workspace admin. Every field is
--- given again (the form sends them all). The project stays in its workspace.
+-- given again (the form sends them all). The entry stays in its workspace;
+-- p_project null means no project. An imported entry keeps its long duration
+-- only as long as the minutes do not change.
 create or replace function public.work_update_time_entry(
   p_entry uuid,
   p_project uuid,
@@ -308,15 +343,18 @@ begin
      or (v_entry.user_id <> v_uid and work_private.role_in(v_entry.workspace_id, v_uid) is distinct from 'admin') then
     raise exception 'Time entry not found' using errcode = 'P0002';
   end if;
-  select workspace_id into v_workspace from public.work_projects where id = p_project;
-  if v_workspace is distinct from v_entry.workspace_id then
-    raise exception 'Pick a project in the same workspace';
+  if p_project is not null then
+    select workspace_id into v_workspace from public.work_projects where id = p_project;
+    if v_workspace is distinct from v_entry.workspace_id then
+      raise exception 'Pick a project in the same workspace';
+    end if;
   end if;
   if work_private.time_month_locked(v_entry.workspace_id, v_entry.user_id, v_entry.work_date)
      or work_private.time_month_locked(v_entry.workspace_id, v_entry.user_id, p_date) then
     raise exception 'This month is approved and locked. Ask an admin to reopen it.';
   end if;
-  v_minutes := work_private.check_time_entry(p_project, p_task, v_entry.user_id, p_date, p_minutes, p_start, p_end, p_description);
+  v_minutes := work_private.check_time_entry(v_entry.workspace_id, p_project, p_task, v_entry.user_id, p_date, p_minutes, p_start, p_end, p_description,
+    v_entry.minutes > 1440 and p_start is null and p_minutes = v_entry.minutes);
 
   update public.work_time_entries
   set project_id = p_project,
@@ -614,8 +652,8 @@ $$;
 revoke execute on all functions in schema work_private from public, anon, authenticated;
 grant execute on all functions in schema work_private to service_role;
 
-revoke execute on function public.work_log_time(uuid, date, integer, text, uuid, time, time, uuid, text, text, uuid) from public, anon;
-grant execute on function public.work_log_time(uuid, date, integer, text, uuid, time, time, uuid, text, text, uuid) to authenticated, service_role;
+revoke execute on function public.work_log_time(uuid, date, integer, text, uuid, time, time, uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function public.work_log_time(uuid, date, integer, text, uuid, time, time, uuid, text, text, uuid, uuid) to authenticated, service_role;
 revoke execute on function public.work_update_time_entry(uuid, uuid, date, integer, text, uuid, time, time, uuid) from public, anon;
 grant execute on function public.work_update_time_entry(uuid, uuid, date, integer, text, uuid, time, time, uuid) to authenticated, service_role;
 revoke execute on function public.work_delete_time_entry(uuid, uuid) from public, anon;

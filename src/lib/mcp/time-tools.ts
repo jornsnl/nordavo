@@ -26,20 +26,39 @@ function siteBase(siteUrl: string) {
   return siteUrl.replace(/\/$/, "");
 }
 
-/** Hours as a number (1.5) or minutes to whole minutes; clock times win. */
-function resolveMinutes(input: { hours?: number; minutes?: number; start?: string; end?: string }): { minutes: number | null; start: string | null; end: string | null; error?: string } {
+type DurationInput = { hours?: number; minutes?: number; seconds?: number; start?: string; end?: string };
+
+/**
+ * The duration of an entry. Hours (1.5), minutes or seconds (Clockify,
+ * rounded to the nearest minute), or start and end. With start and end the
+ * clock times count, except for an import: there the duration counts and the
+ * times are kept only when they match it (a block past midnight or of several
+ * days keeps its duration without times).
+ */
+function resolveMinutes(input: DurationInput, importing = false): { minutes: number | null; start: string | null; end: string | null; error?: string } {
+  const given =
+    input.minutes ??
+    (input.seconds !== undefined ? Math.max(1, Math.round(input.seconds / 60)) : undefined) ??
+    (input.hours !== undefined ? Math.round(input.hours * 60) : undefined);
+  const limit = importing ? 44_640 : 1440;
   if (input.start || input.end) {
     const start = parseClock(input.start);
     const end = parseClock(input.end);
     if (!start || !end) return { minutes: null, start: null, end: null, error: "Give both start and end as HH:MM." };
-    if (clockMinutes(start, end) === null) return { minutes: null, start: null, end: null, error: "The end time is before the start time." };
+    const fromClock = clockMinutes(start, end);
+    if (importing && given !== undefined) {
+      if (given < 1 || given > limit) return { minutes: null, start: null, end: null, error: "The duration is out of range." };
+      return fromClock !== null && Math.abs(fromClock - given) <= 1 ? { minutes: given, start, end } : { minutes: given, start: null, end: null };
+    }
+    if (fromClock === null) {
+      return { minutes: null, start: null, end: null, error: "The end time is before the start time. Past midnight? Give the duration in hours instead." };
+    }
     return { minutes: null, start, end };
   }
-  const minutes = input.minutes ?? (input.hours !== undefined ? Math.round(input.hours * 60) : undefined);
-  if (!minutes || minutes < 1 || minutes > 1440) {
-    return { minutes: null, start: null, end: null, error: "Give hours (1.5), minutes (90) or a start and end time." };
+  if (!given || given < 1 || given > limit) {
+    return { minutes: null, start: null, end: null, error: "Give hours (1.5), minutes (90) or a start and end time (at most 24 hours)." };
   }
-  return { minutes, start: null, end: null };
+  return { minutes: given, start: null, end: null };
 }
 
 /** The shared workspaces the token owner is in, for a default and for names. */
@@ -58,16 +77,16 @@ async function sharedWorkspaces(ctx: McpToolContext) {
 async function describeEntries(ctx: McpToolContext, rows: WorkTimeEntryRow[]) {
   const { db } = ctx;
   if (rows.length === 0) return [];
-  const projectIds = [...new Set(rows.map((r) => r.project_id))];
+  const projectIds = [...new Set(rows.map((r) => r.project_id).filter((id): id is string => Boolean(id)))];
   const taskIds = [...new Set(rows.map((r) => r.task_id).filter((id): id is string => Boolean(id)))];
   const userIds = [...new Set(rows.map((r) => r.user_id))];
   const [projects, tasks, people, approvals] = await Promise.all([
-    db.from("work_projects").select("id, name").in("id", projectIds),
+    projectIds.length ? db.from("work_projects").select("id, name").in("id", projectIds) : Promise.resolve({ data: [], error: null }),
     taskIds.length ? db.from("work_tasks").select("id, title").in("id", taskIds) : Promise.resolve({ data: [], error: null }),
     db.from("profiles").select("id, full_name, email").in("id", userIds),
     db.from("work_time_approvals").select("workspace_id, user_id, month").in("user_id", userIds),
   ]);
-  const projectNames = new Map(check(projects, "projects").map((p) => [p.id, p.name]));
+  const projectNames = new Map(((projects.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
   const taskTitles = new Map(((tasks.data ?? []) as { id: string; title: string }[]).map((t) => [t.id, t.title]));
   const names = new Map(check(people, "people").map((p) => [p.id, personName(p)]));
   const locked = new Set(check(approvals, "approvals").map((a) => `${a.workspace_id}|${a.user_id}|${a.month.slice(0, 7)}`));
@@ -76,7 +95,7 @@ async function describeEntries(ctx: McpToolContext, rows: WorkTimeEntryRow[]) {
     date: r.work_date,
     person: names.get(r.user_id) ?? null,
     person_id: r.user_id,
-    project: projectNames.get(r.project_id) ?? null,
+    project: r.project_id ? projectNames.get(r.project_id) ?? null : "No project",
     project_id: r.project_id,
     workspace_id: r.workspace_id,
     task: r.task_id ? taskTitles.get(r.task_id) ?? null : null,
@@ -165,7 +184,7 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
       if (error) return fail(`Could not load the month: ${error.message}`);
       const report = data as unknown as WorkTimeReport;
       const userIds = report.people.map((p) => p.user_id);
-      const projectIds = [...new Set(report.people.flatMap((p) => p.projects.map((pr) => pr.project_id)))];
+      const projectIds = [...new Set(report.people.flatMap((p) => p.projects.map((pr) => pr.project_id)).filter((id): id is string => Boolean(id)))];
       const [people, projects] = await Promise.all([
         userIds.length ? db.from("profiles").select("id, full_name, email").in("id", userIds) : Promise.resolve({ data: [], error: null }),
         projectIds.length ? db.from("work_projects").select("id, name").in("id", projectIds) : Promise.resolve({ data: [], error: null }),
@@ -182,7 +201,11 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
           person_id: p.user_id,
           minutes: p.minutes,
           hours: formatMinutes(p.minutes),
-          projects: p.projects.map((pr) => ({ project: projectNames.get(pr.project_id) ?? null, minutes: pr.minutes, hours: formatMinutes(pr.minutes) })),
+          projects: p.projects.map((pr) => ({
+            project: pr.project_id ? projectNames.get(pr.project_id) ?? null : "No project",
+            minutes: pr.minutes,
+            hours: formatMinutes(pr.minutes),
+          })),
           freelancer_with_rate: p.has_rate,
           rate: p.rate,
           amount: p.has_rate ? (p.approval ? p.approval.amount : p.amount) : null,
@@ -203,13 +226,15 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
     {
       title: "Log time",
       description:
-        "Log hours in Work for the token owner (or, for a workspace admin, for someone else with person_id). Give the project (list_work_projects, a shared workspace), the day, what was done, and the duration as hours (1.5), minutes (90) or start and end (HH:MM, both). Optionally a task in that project. Julius's way for Nordavo: one block per day with all tasks of that day in the description. Check list_time_entries first so a day is not logged twice. An approved month is locked. clockify_id makes an import safe to run twice. Only call after the user asked for it or approved the proposal.",
+        "Log hours in Work for the token owner (or, for a workspace admin, for someone else with person_id). Give a project (list_work_projects, in a shared workspace), or no project: then the hours count for the workspace only (workspace_id, default the only shared workspace you are in, Nordavo for most). Julius's way for Nordavo: one block per day without a project, with all tasks of that day in the description and start and end. Give the duration as hours (1.5), minutes (90) or start and end (HH:MM, both, at most 24 hours). Optionally a task in the project. Check list_time_entries first so a day is not logged twice. An approved month is locked. Importing from Clockify: pass clockify_id (the same id twice makes one entry), seconds (the Clockify duration) and start and end; blocks longer than a day or past midnight come over as their duration, an empty description becomes (no description). Only call after the user asked for it or approved the proposal.",
       inputSchema: {
-        project_id: idSchema.describe("The project (list_work_projects), in a shared workspace."),
+        project_id: idSchema.optional().describe("The project (list_work_projects), in a shared workspace. Leave out for hours without a project."),
+        workspace_id: idSchema.optional().describe("For hours without a project: the shared workspace. Default: the only shared workspace you are in."),
         date: daySchema.describe("The day, YYYY-MM-DD."),
-        description: z.string().trim().min(1).max(5000).describe("What was done."),
-        hours: z.number().min(0.01).max(24).optional().describe("Duration in hours, e.g. 1.5."),
-        minutes: z.number().int().min(1).max(1440).optional().describe("Or the duration in minutes."),
+        description: z.string().trim().max(5000).describe("What was done. Only an import may leave it empty."),
+        hours: z.number().min(0.01).max(744).optional().describe("Duration in hours, e.g. 1.5 (more than 24 only for imports)."),
+        minutes: z.number().int().min(1).max(44_640).optional().describe("Or the duration in minutes."),
+        seconds: z.number().int().min(1).max(2_678_400).optional().describe("Or the duration in seconds (Clockify), rounded to the nearest minute."),
         start: clockSchema.optional().describe("Or a start time, HH:MM (with end)."),
         end: clockSchema.optional().describe("End time, HH:MM."),
         task_id: idSchema.optional().describe("A task in the same project (list_tasks)."),
@@ -219,10 +244,21 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (input) => {
-      const duration = resolveMinutes(input);
+      const importing = Boolean(input.clockify_id);
+      if (!importing && !input.description) return fail("Add what was done.");
+      const duration = resolveMinutes(input, importing);
       if (duration.error) return fail(duration.error);
+      let workspaceId = input.workspace_id ?? null;
+      if (!input.project_id && !workspaceId) {
+        const workspaces = await sharedWorkspaces(ctx);
+        if (workspaces.length !== 1) {
+          return fail(`Give project_id or workspace_id. Your shared workspaces: ${workspaces.map((w) => `${w.name} (${w.id})`).join(", ") || "none"}.`);
+        }
+        workspaceId = workspaces[0].id;
+      }
       const { data, error } = await db.rpc("work_log_time", {
-        p_project: input.project_id,
+        p_project: input.project_id ?? null,
+        p_workspace: input.project_id ? null : workspaceId,
         p_date: input.date,
         p_minutes: duration.minutes,
         p_description: input.description,
@@ -259,7 +295,7 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
         "Change a logged entry (list_time_entries): your own, or anyone's in a workspace where you are admin. Only the fields you give change. A new duration (hours, minutes, or start and end) replaces the old one. Not possible in an approved month. Only call after the user asked for it.",
       inputSchema: {
         entry_id: idSchema,
-        project_id: idSchema.optional().describe("Another project in the same workspace."),
+        project_id: z.union([idSchema, z.literal("none")]).optional().describe("Another project in the same workspace, or none for no project."),
         date: daySchema.optional(),
         description: z.string().trim().min(1).max(5000).optional(),
         hours: z.number().min(0.01).max(24).optional(),
@@ -281,10 +317,11 @@ export function registerTimeTools(server: McpServer, ctx: McpToolContext) {
         ? resolveMinutes(input)
         : { minutes: current.start_time ? null : current.minutes, start: current.start_time?.slice(0, 5) ?? null, end: current.end_time?.slice(0, 5) ?? null };
       if ("error" in duration && duration.error) return fail(duration.error);
-      const projectChanges = input.project_id !== undefined && input.project_id !== current.project_id;
+      const newProject = input.project_id === undefined ? current.project_id : input.project_id === "none" ? null : input.project_id;
+      const projectChanges = newProject !== current.project_id;
       const { error } = await db.rpc("work_update_time_entry", {
         p_entry: current.id,
-        p_project: input.project_id ?? current.project_id,
+        p_project: newProject,
         p_date: input.date ?? current.work_date,
         p_minutes: duration.minutes,
         p_description: input.description ?? current.description,

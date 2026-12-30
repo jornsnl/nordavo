@@ -33,9 +33,22 @@ const id = z.guid({ error: "Not found" });
  * The fields of the time form. Either a duration (1,5 / 1:30 / 90m) or a
  * start and end time; with both, the clock times win.
  */
+/** "ws:<id>" is the "no project" choice of a workspace. */
+const target = z
+  .string({ error: "Pick a project" })
+  .transform((value, ctx) => {
+    const workspace = value.startsWith("ws:") ? value.slice(3) : null;
+    const candidate = workspace ?? value;
+    if (!z.guid().safeParse(candidate).success) {
+      ctx.addIssue({ code: "custom", message: "Pick a project" });
+      return z.NEVER;
+    }
+    return workspace ? { project: null, workspace } : { project: candidate, workspace: null };
+  });
+
 const entrySchema = z
   .object({
-    project_id: z.guid({ error: "Pick a project" }),
+    project_id: target,
     task_id: id.optional(),
     work_date: z.string({ error: "Pick a day" }).refine(isDay, { error: "Pick a day" }),
     duration: z.string().optional(),
@@ -82,7 +95,8 @@ export async function logTimeAction(_prev: WorkActionState, formData: FormData):
   const v = parsed.data;
   const supabase = await createClient();
   const { error } = await supabase.rpc("work_log_time", {
-    p_project: v.project_id,
+    p_project: v.project_id.project,
+    p_workspace: v.project_id.workspace,
     p_date: v.work_date,
     p_minutes: v.minutes,
     p_description: v.description,
@@ -105,7 +119,7 @@ export async function updateTimeAction(entryId: string, _prev: WorkActionState, 
   const supabase = await createClient();
   const { error } = await supabase.rpc("work_update_time_entry", {
     p_entry: entryId,
-    p_project: v.project_id,
+    p_project: v.project_id.project,
     p_date: v.work_date,
     p_minutes: v.minutes,
     p_description: v.description,

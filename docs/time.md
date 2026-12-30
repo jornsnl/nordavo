@@ -6,7 +6,7 @@ Uren schrijven gebeurt in Work, naast de taken. Het vervangt Clockify voor het t
 
 | Onderdeel | Route | Wat het doet |
 | --- | --- | --- |
-| My time | `/work/time` | Uren loggen (project, dag, uren als 1,5 / 1:30 / 90m of een begin en eindtijd, wat je deed) en je week zien met totalen per dag. Aanpassen en verwijderen zolang de maand niet is goedgekeurd |
+| My time | `/work/time` | Uren loggen (project of *geen project*, dag, uren als 1,5 / 1:30 / 90m of een begin en eindtijd, wat je deed) en je week zien met totalen per dag. Aanpassen en verwijderen zolang de maand niet is goedgekeurd. Standaard staat *Nordavo (no project)* gekozen: één blok voor de dag, over alles heen, zoals Julius in Clockify werkte |
 | Time op een taak | `/work/tasks/<id>` | Kaart *Time*: uren direct op de taak loggen, met de titel van de taak als omschrijving; toont wat er al op staat |
 | Team hours | `/work/w/<slug>/time` | Per maand: uren per persoon en per project. Voor freelancers met een uurtarief ook tarief, bedrag, en de knop *Approve month*. Klik een naam voor alle regels van die maand. Tarieven instellen. Export naar CSV |
 | Export | `/work/w/<slug>/time/export?month=2026-12` | CSV met een regel per entry en daaronder een samenvatting per persoon (uren, tarief, bedrag, goedgekeurd). Alleen admins |
@@ -14,7 +14,8 @@ Uren schrijven gebeurt in Work, naast de taken. Het vervangt Clockify voor het t
 
 ## Wie ziet en doet wat
 
-- Uren schrijf je alleen in een **gedeelde workspace** (Nordavo, KG), in een project dat je kunt openen. Niet in je inbox of een privé workspace.
+- Uren schrijf je alleen in een **gedeelde workspace** (Nordavo, KG): in een project dat je kunt openen, of zonder project (dan tellen ze alleen voor de workspace). Niet in je inbox of een privé workspace. Een taak koppelen kan alleen met het project van die taak.
+- Een regel is maximaal 24 uur. Een blok over middernacht log je als duur. Begin en eind staan in de eigen tijdzone van de persoon.
 - Iedereen ziet zijn **eigen** uren. Een **admin van de workspace** ziet die van iedereen en kan voor een ander loggen.
 - Een freelancer (gast) logt alleen in de projecten waar hij in zit.
 - Een **uurtarief** (EUR of INR, vanaf een datum) zet een admin. Alleen admins en de persoon zelf zien het. Een nieuw tarief vanaf een datum laat oudere dagen op het oude tarief.
@@ -39,5 +40,6 @@ Migratie [20261230000000_work_time.sql](../supabase/migrations/20261230000000_wo
 ## Van Clockify naar Work
 
 1. Migratie uitvoeren en deployen.
-2. De uren uit Clockify overzetten met Claude: `log_time` per Clockify entry met `clockify_id`, zodat een tweede run niets dubbel zet.
+2. De uren uit Clockify overzetten met Claude: `log_time` per Clockify entry, zonder project, met `clockify_id` (een tweede run zet niets dubbel), `seconds` (de duur uit Clockify, afgerond op hele minuten) en begin en eind. Een import mag langer dan 24 uur zijn (het blok van 60 uur van 9 november 2026), een blok over middernacht komt over als duur zonder tijden, en een lege omschrijving wordt *(no description)*. Het gratis plan van Clockify geeft rapporten per maand, dus de export gaat maand voor maand.
+   Getest op een kopie (30 december 2026) met alle uren van november en december: december gelijk aan Clockify (82:18), november 120:01 tegen 120:00:30, doordat per regel op hele minuten wordt afgerond.
 3. Twee weken naast elkaar draaien, daarna Clockify niet meer gebruiken (het gratis plan hoeft niet opgezegd te worden).

@@ -256,12 +256,63 @@ end $$;
 do $$
 declare a uuid; b uuid;
 begin
-  a := public.work_log_time(pg_temp.id('sales'), date '2026-11-17', 180, 'Imported', null, null, null, null, 'clockify', 'abc', pg_temp.uid('julius@nordavo.nl'));
-  b := public.work_log_time(pg_temp.id('sales'), date '2026-11-17', 180, 'Imported', null, null, null, null, 'clockify', 'abc', pg_temp.uid('julius@nordavo.nl'));
+  a := public.work_log_time(pg_temp.id('sales'), date '2026-11-17', 180, 'Imported', null, null, null, null, 'clockify', 'abc', null, pg_temp.uid('julius@nordavo.nl'));
+  b := public.work_log_time(pg_temp.id('sales'), date '2026-11-17', 180, 'Imported', null, null, null, null, 'clockify', 'abc', null, pg_temp.uid('julius@nordavo.nl'));
   if a <> b or (select count(*) from public.work_time_entries where external_id = 'abc') <> 1 then
     raise exception 'FAIL: the same external id should make one entry';
   end if;
 end $$;
+
+-- Imports from Clockify come over as they are: a block of 60 hours, no description.
+do $$
+declare a uuid; b uuid;
+begin
+  a := public.work_log_time(pg_temp.id('sales'), date '2026-11-09', 3600, 'Built the portal during the holiday', null, null, null, null, 'clockify', 'long', null, pg_temp.uid('julius@nordavo.nl'));
+  if (select minutes from public.work_time_entries where id = a) <> 3600 then
+    raise exception 'FAIL: an import may hold more than 24 hours';
+  end if;
+  b := public.work_log_time(pg_temp.id('sales'), date '2026-11-14', 30, '  ', null, null, null, null, 'clockify', 'empty', null, pg_temp.uid('julius@nordavo.nl'));
+  if (select description from public.work_time_entries where id = b) <> '(no description)' then
+    raise exception 'FAIL: an import without description gets a placeholder';
+  end if;
+end $$;
+select pg_temp.fails($$select public.work_log_time(pg_temp.id('sales'), date '2026-11-10', 1500, 'Too long', null, null, null, null, null, null, null, pg_temp.uid('julius@nordavo.nl'))$$, 'more than 24 hours without an import');
+
+-- ---------------------------------------------------------------------------
+-- Hours without a project: they count for the workspace
+-- ---------------------------------------------------------------------------
+
+reset role;
+select pg_temp.act('julius@nordavo.nl');
+set role authenticated;
+insert into ids values ('no_project', public.work_log_time(null, date '2026-12-07', 240, 'Sales block, calls and follow up', null, null, null, null, null, null, pg_temp.id('nordavo')));
+do $$ begin
+  if (select project_id from public.work_time_entries where id = pg_temp.id('no_project')) is not null then
+    raise exception 'FAIL: the entry has no project';
+  end if;
+end $$;
+select pg_temp.fails($$select public.work_log_time(null, date '2026-12-07', 60, 'Nowhere')$$, 'neither a project nor a workspace');
+select pg_temp.fails($$select public.work_log_time(null, date '2026-12-07', 60, 'Task without project', pg_temp.id('sales_task'), null, null, null, null, null, pg_temp.id('nordavo'))$$, 'a task without its project');
+select pg_temp.fails($$select public.work_log_time(null, date '2026-12-07', 60, 'Inbox', null, null, null, null, null, null, pg_temp.id('inbox'))$$, 'the inbox as workspace');
+select pg_temp.fails($$select public.work_log_time(pg_temp.id('recruitment'), date '2026-12-07', 60, 'Mismatch', null, null, null, null, null, null, pg_temp.id('inbox'))$$, 'a project of another workspace');
+-- Moving an entry to no project and back.
+select public.work_update_time_entry(pg_temp.id('j2'), null, date '2026-12-02', 90, 'Called the list');
+select public.work_update_time_entry(pg_temp.id('no_project'), pg_temp.id('sales'), date '2026-12-07', 240, 'Sales block');
+-- The report has the no-project hours of December.
+do $$
+declare r jsonb := public.work_time_month_report(pg_temp.id('nordavo'), date '2026-12-01');
+begin
+  if not exists (
+    select 1 from jsonb_array_elements(r -> 'people') p, jsonb_array_elements(p -> 'projects') pr
+    where p ->> 'user_id' = pg_temp.uid('julius@nordavo.nl')::text and pr -> 'project_id' = 'null'::jsonb
+  ) then
+    raise exception 'FAIL: the report should hold hours without a project';
+  end if;
+end $$;
+
+-- A freelancer may log in his workspace without a project too.
+select pg_temp.act('fred@freelance.dev');
+select public.work_log_time(null, date '2026-12-08', 60, 'Admin and invoicing', null, null, null, null, null, null, pg_temp.id('nordavo'));
 
 reset role;
 rollback;

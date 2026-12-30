@@ -38,7 +38,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const report = reportData as unknown as WorkTimeReport | null;
 
   const userIds = [...new Set([...rows.map((r) => r.user_id), ...(report?.people ?? []).map((p) => p.user_id)])];
-  const projectIds = [...new Set(rows.map((r) => r.project_id))];
+  const projectIds = [...new Set(rows.map((r) => r.project_id).filter((id): id is string => Boolean(id)))];
   const taskIds = [...new Set(rows.map((r) => r.task_id).filter((id): id is string => Boolean(id)))];
   const none = ["00000000-0000-0000-0000-000000000000"];
   const [people, projects, tasks] = await Promise.all([
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     ...rows.map((r) => [
       r.work_date,
       name.get(r.user_id) ?? "",
-      project.get(r.project_id) ?? "",
+      r.project_id ? project.get(r.project_id) ?? "" : "No project",
       r.task_id ? task.get(r.task_id) ?? "" : "",
       r.start_time?.slice(0, 5) ?? "",
       r.end_time?.slice(0, 5) ?? "",

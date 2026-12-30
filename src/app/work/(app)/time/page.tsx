@@ -129,7 +129,10 @@ async function MyTime({ searchParams }: { searchParams: Promise<Search> }) {
                           entryId={e.id}
                           locked={e.locked}
                           values={e}
-                          projects={options.some((o) => o.id === e.projectId) ? options : [...options, { id: e.projectId, label: e.projectName }]}
+                          projects={projects
+                            .filter((o) => o.workspaceId === e.workspaceId)
+                            .map((o) => ({ id: o.id, label: o.label }))
+                            .concat(e.projectId && !options.some((o) => o.id === e.projectId) ? [{ id: e.projectId, label: e.projectName }] : [])}
                           today={today}
                           updateAction={updateTimeAction.bind(null, e.id)}
                           deleteAction={deleteTimeAction.bind(null, e.id)}
