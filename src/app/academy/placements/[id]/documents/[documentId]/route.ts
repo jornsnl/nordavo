@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { siteRedirectUrl } from "@/lib/site-redirect";
 
 /**
  * Download a document of a placement (or a global placement document): a
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   if (!claims?.claims) {
-    return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(`/academy/placements/${id}`)}`, request.url));
+    return NextResponse.redirect(siteRedirectUrl(`/login?next=${encodeURIComponent(`/academy/placements/${id}`)}`));
   }
 
   const { data: document } = await supabase.from("academy_documents").select("id, current_version").eq("id", documentId).maybeSingle();

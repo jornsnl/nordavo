@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
+import { siteRedirectUrl } from "@/lib/site-redirect";
 
 /**
  * Landing point for OAuth sign-in (Google). Swaps the code for a session and
@@ -15,11 +16,11 @@ export async function GET(request: NextRequest) {
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, request.url));
+    if (!error) return NextResponse.redirect(siteRedirectUrl(next));
     console.error("[auth] code exchange failed:", error.code, error.message);
   }
 
-  const signIn = new URL("/work/sign-in", request.url);
+  const signIn = siteRedirectUrl("/work/sign-in");
   signIn.searchParams.set("error", "google");
   if (next !== "/work") signIn.searchParams.set("next", next);
   return NextResponse.redirect(signIn);

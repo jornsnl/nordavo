@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isAcademyLocale } from "@/lib/academy/i18n";
 import { certificateFileName, renderCertificatePdf } from "@/lib/academy/media/certificate-pdf";
 import { createClient } from "@/lib/supabase/server";
+import { siteRedirectUrl } from "@/lib/site-redirect";
 
 /**
  * The certificate of a completed course as a PDF, made on request from the
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!z.guid().safeParse(id).success) return new NextResponse("Not found", { status: 404 });
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent("/academy")}`, request.url));
+  if (!claims?.claims) return NextResponse.redirect(siteRedirectUrl(`/login?next=${encodeURIComponent("/academy")}`));
 
   const { data: certificate } = await supabase.from("academy_certificates").select("*").eq("id", id).maybeSingle();
   if (!certificate) return new NextResponse("Not found", { status: 404 });

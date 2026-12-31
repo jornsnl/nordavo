@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { FILES_BUCKET } from "@/lib/academy/media/files";
 import { createClient } from "@/lib/supabase/server";
+import { siteRedirectUrl } from "@/lib/site-redirect";
 
 /**
  * An image of the explanation block (attachments/academy/image/<id>/<file>).
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent("/academy")}`, request.url));
+  if (!claims?.claims) return NextResponse.redirect(siteRedirectUrl(`/login?next=${encodeURIComponent("/academy")}`));
 
   const { data } = await supabase.storage.from(FILES_BUCKET).createSignedUrl(`academy/image/${path.join("/")}`, 3600);
   if (!data?.signedUrl) return new NextResponse("Not found", { status: 404 });

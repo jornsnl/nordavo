@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { isSignInLinkType, mayUseSignInLink } from "@/lib/security/sign-in-link";
+import { siteRedirectUrl } from "@/lib/site-redirect";
 
 /**
  * Landing point for links in Supabase auth e-mails (invites, magic links,
@@ -27,15 +28,15 @@ export async function GET(request: NextRequest) {
       const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
       if (!mayUseSignInLink(profile?.role)) {
         await supabase.auth.signOut({ scope: "local" });
-        return NextResponse.redirect(new URL("/login?error=password", request.url));
+        return NextResponse.redirect(siteRedirectUrl("/login?error=password"));
       }
     }
     if (!error) {
-      return NextResponse.redirect(new URL(next, request.url));
+      return NextResponse.redirect(siteRedirectUrl(next));
     }
   }
 
   // Links for the task tool fall back to its own sign-in page.
   const failed = next.startsWith("/work") ? `/work/sign-in?error=link&next=${encodeURIComponent(next)}` : "/login?error=link";
-  return NextResponse.redirect(new URL(failed, request.url));
+  return NextResponse.redirect(siteRedirectUrl(failed));
 }

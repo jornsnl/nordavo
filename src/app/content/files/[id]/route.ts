@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { siteRedirectUrl } from "@/lib/site-redirect";
 
 /**
  * Opens a content file through a signed link that works for 60 seconds.
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   if (!claims?.claims) {
-    return NextResponse.redirect(new URL(`/work/sign-in?next=${encodeURIComponent(request.nextUrl.pathname)}`, request.url));
+    return NextResponse.redirect(siteRedirectUrl(`/work/sign-in?next=${encodeURIComponent(request.nextUrl.pathname)}`));
   }
 
   const kind = request.nextUrl.searchParams.get("kind");

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { siteRedirectUrl } from "@/lib/site-redirect";
 
 /**
  * Opens a task file through a signed link that works for 60 seconds. Both the
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   if (!claims?.claims) {
-    return NextResponse.redirect(new URL(`/work/sign-in?next=${encodeURIComponent(request.nextUrl.pathname)}`, request.url));
+    return NextResponse.redirect(siteRedirectUrl(`/work/sign-in?next=${encodeURIComponent(request.nextUrl.pathname)}`));
   }
 
   const { data: file } = await supabase.from("work_attachments").select("storage_path, file_name").eq("id", id).maybeSingle();

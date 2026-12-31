@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { documentDownloadLink } from "@/lib/academy/media/server";
 import { createClient } from "@/lib/supabase/server";
+import { siteRedirectUrl } from "@/lib/site-redirect";
 
 /**
  * Download of an Academy document (lesson block, module workbook, placement
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!guid.safeParse(id).success) return new NextResponse("Not found", { status: 404 });
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent("/academy")}`, request.url));
+  if (!claims?.claims) return NextResponse.redirect(siteRedirectUrl(`/login?next=${encodeURIComponent("/academy")}`));
 
   const { data: document } = await supabase.from("academy_documents").select("id, current_version").eq("id", id).maybeSingle();
   if (!document) return new NextResponse("Not found", { status: 404 });
