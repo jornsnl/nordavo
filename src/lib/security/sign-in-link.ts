@@ -31,4 +31,4 @@ export function signInLinkUrl(site: string, hashedToken: string, next: string): 
 }
 
 export const SIGN_IN_LINK_SENT = (email: string) =>
-  `If ${email} is invited to Work, a sign-in link is on its way. It works once, within an hour. Nordavo team members and clients sign in with their password or passkey.`;
+  `If ${email} is invited to Work, a sign-in link is on its way. It works once, within 24 hours. Nordavo team members and clients sign in with their password or passkey.`;

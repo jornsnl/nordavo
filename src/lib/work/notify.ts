@@ -205,11 +205,11 @@ export async function sendInviteMail({
       category: "work_invite",
       to,
       subject: `${inviter} invited you to ${project ?? workspace}`,
-      text: `${inviter} invited you to ${where} in Work, Nordavo's task tool.\n\nSign in and accept the invite (no password needed): ${signInUrl}\n\nThis sign-in link works once and expires after a while. After that, open ${url} and choose "Email me a sign-in link". The invite works for 14 days.`,
+      text: `${inviter} invited you to ${where} in Work, Nordavo's task tool.\n\nSign in and accept the invite (no password needed): ${signInUrl}\n\nThis sign-in link works once and expires after 24 hours. After that, open ${url} and choose "Email me a sign-in link". The invite works for 14 days.`,
       html: `
       <p style="font-size:14px;color:#111827">${escapeHtml(inviter)} invited you to ${escapeHtml(where)} in Work, Nordavo's task tool.</p>
       ${mailButton(signInUrl, "Sign in and accept")}
-      <p style="font-size:12px;color:#6b7280">No password needed: the button signs you in as ${escapeHtml(to)}. It works once and expires after a while. After that, <a href="${escapeHtml(url)}" style="color:#1f4e8c">open the invite</a> and choose "Email me a sign-in link". The invite works for 14 days.</p>
+      <p style="font-size:12px;color:#6b7280">No password needed: the button signs you in as ${escapeHtml(to)}. It works once and expires after 24 hours. After that, <a href="${escapeHtml(url)}" style="color:#1f4e8c">open the invite</a> and choose "Email me a sign-in link". The invite works for 14 days.</p>
 `,
     });
   }
@@ -232,11 +232,11 @@ export async function sendSignInMail(to: string, url: string) {
     category: "work_sign_in",
     to,
     subject: "Your sign-in link for Work",
-    text: `Sign in to Work: ${url}\n\nThe link works once and expires within an hour. Did not ask for it? Ignore this mail.`,
+    text: `Sign in to Work: ${url}\n\nThe link works once and expires after 24 hours. Did not ask for it? Ignore this mail.`,
     html: `
       <p style="font-size:14px;color:#111827">Here is your link to sign in to Work.</p>
       ${mailButton(url, "Sign in")}
-      <p style="font-size:12px;color:#6b7280">The link works once and expires within an hour. Did not ask for it? Ignore this mail.</p>
+      <p style="font-size:12px;color:#6b7280">The link works once and expires after 24 hours. Did not ask for it? Ignore this mail.</p>
 `,
   });
 }

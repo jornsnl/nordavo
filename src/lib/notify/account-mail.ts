@@ -100,7 +100,7 @@ export function passwordResetMail({ name, url, siteUrl }: { name: string; url: s
     mailParagraph("Someone asked to reset the password of your Nordavo account. Choose a new password with the button below; you are signed in right after."),
     mailButton(url, "Choose a new password"),
     mailLinkFallback(url),
-    mailParagraph("The link works once and expires after an hour. Did not ask for it? Ignore this mail, your password stays as it is."),
+    mailParagraph("The link works once and expires after 24 hours. Did not ask for it? Ignore this mail, your password stays as it is."),
   ].join("\n");
   const text = [
     `Hi ${first},`,
@@ -108,7 +108,7 @@ export function passwordResetMail({ name, url, siteUrl }: { name: string; url: s
     "Someone asked to reset the password of your Nordavo account. Choose a new password: ",
     url,
     "",
-    "The link works once and expires after an hour. Did not ask for it? Ignore this mail, your password stays as it is.",
+    "The link works once and expires after 24 hours. Did not ask for it? Ignore this mail, your password stays as it is.",
   ].join("\n");
   return {
     subject,
